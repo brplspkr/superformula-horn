@@ -1,0 +1,2056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Superformula horn visualizer</title>
+<meta name="claude:search" content="An interactive visualizer for loudspeaker horns whose mouth outline comes from the superformula. Sliders set the mouth width, height and horn depth, plus the superformula terms m, n1, n2 and n3, and the page redraws a topographic contour map of the mouth and a turnable 3D drawing of the horn. Styled as a dark blue ink plate on cream paper, like a waveguide or Gielis curve explorer, with kept shapes and SVG and STL export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..600;1,6..96,400..600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Plan: an engraved plate on a desk. Left, one paper sheet holding two figures and a centred caption;
+   right, an instrument panel ruled like a drawing's title block. Ink on paper, brass only where you touch. */
+:root{--desk:#e7e0d0;--paper:#f6f1e6;--ink:#1f2a44;--ink-2:#566079;--rule:rgba(31,42,68,.2);--brass:#96650f;--shade:#1f2a44;
+  --display:"Bodoni Moda","Bodoni 72",Didot,"Times New Roman",serif;--mono:"DM Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--desk:#0a0f1a;--paper:#121a2d;--ink:#ede5d3;--ink-2:#9aa2b5;--rule:rgba(237,229,211,.2);--brass:#e0b25c;--shade:#03060c;color-scheme:dark}}
+:root[data-theme="dark"]{--desk:#0a0f1a;--paper:#121a2d;--ink:#ede5d3;--ink-2:#9aa2b5;--rule:rgba(237,229,211,.2);--brass:#e0b25c;--shade:#03060c;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--desk);color:var(--ink);font:400 13px/1.45 var(--mono);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.app{display:grid;grid-template-columns:minmax(0,1fr)}
+@media (min-width:880px){html,body{height:100%}.app{height:100%;grid-template-columns:minmax(0,1fr) 352px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.stage{padding:10px;position:sticky;top:0;z-index:5;background:var(--desk);min-width:0}
+.sheet{position:relative;background:var(--paper);border:1px solid var(--rule);display:flex;flex-direction:column;min-width:0;
+  box-shadow:0 22px 44px -30px rgba(15,22,40,.55)}
+.sheet::before{content:"";position:absolute;inset:7px;border:1px solid var(--rule);pointer-events:none}
+.mast{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:18px 24px 0}
+.mast h1{margin:0;font:500 22px/1.1 var(--display);letter-spacing:.01em;text-wrap:balance}
+.formula{margin:0;font:italic 400 15px/1.2 var(--display);color:var(--ink-2);white-space:nowrap;display:none}
+.formula sup{font-size:.68em}
+.figs{display:grid;grid-template-columns:1fr 1fr;height:48vw;min-height:170px}
+.fig{margin:0;display:flex;flex-direction:column;min-width:0;min-height:0}
+.fig + .fig{border-left:1px solid var(--rule)}
+.fig-body{position:relative;flex:1;min-height:0}
+.fig-body svg,.fig-body canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#solid{cursor:grab;touch-action:none}
+#solid:active{cursor:grabbing}
+.fig figcaption{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 14px 6px;font-size:10.5px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);height:30px;line-height:1.2}
+.fig figcaption span:last-child{text-align:right}
+.fig figcaption .wide,.fig figcaption .full-only{display:none}
+.fig{position:relative}
+#topo{cursor:zoom-in}
+.fig-open{position:absolute;top:4px;right:6px;z-index:2;width:30px;height:30px;display:grid;place-items:center;padding:0;background:none;border:0;border-radius:2px;color:var(--ink-2);cursor:pointer}
+.fig-open:hover{color:var(--ink)}
+.fig-open svg{width:15px;height:15px}
+.fig-open .x{display:none}
+/* a figure opened big. Narrow screens: the picture is pinned to the top and shrinks as the page scrolls, and the bar and
+   every setting follow below it. Wide screens: the picture takes the whole left side, the settings stay on the right. */
+:root.viewing .mast,:root.viewing .caption,:root.viewing .fig:not(.full),:root.viewing .sheet::before,.fig.full .fig-open{display:none}
+.fig.full{background:var(--paper);border:0}
+.fig.full figcaption{height:auto;min-height:36px;padding:8px 16px 8px;font-size:10px;letter-spacing:.1em}
+.fig.full figcaption .full-only{display:inline}
+.fig.full #topo{cursor:grab;touch-action:none}
+.view-bar{display:none}
+:root.viewing .view-bar{display:block}
+.roll-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
+.roll-head .fig-line{text-transform:none;letter-spacing:.04em;text-align:right;font-variant-numeric:tabular-nums}
+.roll-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.roll-row .chip{padding:12px 4px;font-size:13px;text-align:center;color:var(--ink)}
+.bar-row{display:grid;grid-template-columns:1fr 1.35fr;gap:6px;margin-top:10px}
+.bar-row .chip{padding:14px 4px;font-size:14px;letter-spacing:.02em;text-align:center}
+@media (max-width:879px){
+  :root.viewing .stage{position:static;padding:0;background:var(--paper)}
+  :root.viewing .sheet{height:var(--pic0,70vh);border:0;box-shadow:none}
+  .fig.full{position:fixed;top:0;left:0;right:0;height:var(--figh,70vh);z-index:60;border-bottom:1px solid var(--rule)}
+  :root.viewing .view-bar{padding:6px 16px 16px;border-bottom:1px solid var(--rule)}
+}
+@media (min-width:880px){
+  :root.viewing .stage{flex-direction:column;gap:12px}
+  :root.viewing .figs{grid-template-columns:1fr}
+  :root.viewing .view-bar .roll-head,:root.viewing .view-bar .roll-row,:root.viewing #view-down{display:none}
+  .bar-row{grid-template-columns:1fr;margin-top:0}
+}
+@media (max-width:559px){.fig figcaption{font-size:8.5px;letter-spacing:.06em;padding:0 10px 6px;gap:6px}.fig-tools{gap:8px}
+  .fig:not(.full) figcaption .hint{display:none}.fig:not(.full) figcaption .fig-tools{width:100%;justify-content:space-between}
+  .fig.full figcaption .drag{display:none}}
+.ghost{background:none;border:0;padding:3px 0;letter-spacing:inherit;text-transform:inherit;color:var(--ink-2);cursor:pointer;
+  border-bottom:1px solid transparent}
+.ghost:hover{color:var(--ink);border-bottom-color:var(--ink)}
+.ghost[aria-pressed="true"]{color:var(--brass)}
+.fig-tools{display:flex;gap:14px}
+#spin-speed{min-width:2.2em;text-align:center;text-transform:none}
+/* contour drawing */
+#topo .c{fill:none;stroke:var(--ink);stroke-width:.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;opacity:.82}
+#topo .c.fifth{stroke-width:1.1;opacity:1}
+#topo .c.throat{stroke-width:1.3;opacity:1}
+#topo .c.lip{stroke-width:2.1;opacity:1}
+#topo .cut line{stroke:var(--brass);stroke-width:1.2;vector-effect:non-scaling-stroke;stroke-dasharray:5 4}
+#topo .face{fill:none;stroke:var(--ink);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#topo .dim line{stroke:var(--ink-2);stroke-width:.8;vector-effect:non-scaling-stroke}
+#topo .dim text{fill:var(--ink-2);font-family:var(--mono);letter-spacing:.04em}
+#topo.intro .c{animation:ink .55s both;animation-delay:calc(var(--i)*26ms)}
+@keyframes ink{from{opacity:0}}
+.caption{padding:4px 24px 20px;text-align:center}
+.plate-name{display:block;width:min(100%,16ch);margin:0 auto;text-align:center;background:none;border:0;border-bottom:1px solid transparent;
+  font:400 30px/1.15 var(--display);letter-spacing:.02em;padding:0}
+.plate-name:hover{border-bottom-color:var(--rule)}
+.plate-line{margin:4px 0 0;font-size:11px;letter-spacing:.06em;color:var(--ink-2);font-variant-numeric:tabular-nums}
+@media (min-width:560px){.formula{display:block}.mast h1{font-size:26px}.fig figcaption .wide{display:inline}}
+@media (min-width:880px){
+  .stage{position:static;padding:18px;display:flex;min-height:0;overflow:auto}
+  .sheet{flex:1;min-height:440px}
+  .figs{flex:1;height:auto;min-height:0}
+  .fig figcaption{padding:0 24px 8px}
+  .plate-name{font-size:36px}
+  .caption{padding-bottom:26px}
+}
+</style>
+<main class="stage">
+  <div class="sheet">
+    <header class="mast">
+      <h1>Superformula horn</h1>
+      <p class="formula" aria-label="r of phi equals the sum of the absolute cosine of m phi over four raised to n2 and the absolute sine of m phi over four raised to n3, all raised to minus one over n1">
+        r(&phi;) = ( |cos(m&phi;/4)|<sup>n&#8322;</sup> + |sin(m&phi;/4)|<sup>n&#8323;</sup> )<sup>&minus;1/n&#8321;</sup></p>
+    </header>
+    <div class="figs">
+      <figure class="fig" id="fig-topo">
+        <button class="fig-open" type="button" id="open-topo" aria-label="Expand the mouth view"><svg class="o" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <div class="fig-body">
+          <svg id="topo" class="intro" viewBox="-160 -160 320 320" role="img" aria-label="Contour map of the horn seen from the mouth">
+            <g id="contour-lines"></g><path id="face-line" class="face"></path><g id="cuts" class="cut"></g><g id="dims" class="dim"></g>
+          </svg>
+        </div>
+        <figcaption><span><span class="wide">Fig. 1 &middot; </span>Mouth view<span class="full-only"> &middot; tap to reduce</span></span><span id="interval"></span></figcaption>
+      </figure>
+      <figure class="fig" id="fig-solid">
+        <button class="fig-open" type="button" id="open-solid" aria-label="Expand the 3D view"><svg class="o" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <div class="fig-body"><canvas id="solid" tabindex="0" role="img" aria-label="3D drawing of the horn. Drag or use the arrow keys to turn it."></canvas></div>
+        <figcaption><span class="hint"><span class="wide">Fig. 2 &middot; </span><span class="drag">Drag to turn</span><span class="full-only"><span class="drag"> &middot; </span>tap to reduce</span></span>
+          <span class="fig-tools"><button class="ghost" id="spin" type="button" aria-pressed="true">Turntable</button><button class="ghost" id="spin360" type="button" aria-pressed="false" aria-label="360 spin: tumble the horn through every side">360</button><button class="ghost" id="spin-speed" type="button" aria-label="Turntable speed, tap to change">1&times;</button><button class="ghost" id="reset-view" type="button">Reset</button></span>
+        </figcaption>
+      </figure>
+    </div>
+    <div class="caption">
+      <input id="plate-name" class="plate-name" type="text" value="No. 001" maxlength="24" aria-label="Plate name" autocomplete="off" spellcheck="false">
+      <p class="plate-line" id="plate-line">m 4 &middot; n&#8321; 0.80 &middot; n&#8322; 3.10 &middot; n&#8323; 3.10 &middot; 240 &times; 145 &times; 120 mm</p>
+    </div>
+  </div>
+  <div class="view-bar" id="view-bar">
+    <div class="roll-head"><span>Random</span><span class="fig-line"></span></div>
+    <div class="roll-row"><button class="chip" type="button" data-roll="shape">Shape</button><button class="chip" type="button" data-roll="size">Size</button><button class="chip" type="button" data-roll="profile">Profile</button><button class="chip" type="button" data-roll="all">All</button></div>
+    <div class="bar-row"><button class="chip" type="button" id="view-exit">Reduce view</button><button class="chip go" type="button" id="view-down">All settings &darr;</button></div>
+  </div>
+</main>
+
+<style>
+.panel{padding:18px 20px 30px;display:flex;flex-direction:column;gap:22px;min-width:0}
+@media (min-width:880px){.panel{overflow:auto;border-left:1px solid var(--rule);padding:22px 24px 32px}}
+.panel h2{margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline;
+  font:500 10.5px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase}
+.panel h2 small{font:inherit;letter-spacing:.08em;color:var(--ink-2);text-transform:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:none;border:1px solid var(--rule);border-radius:2px;padding:5px 9px;cursor:pointer;font-size:12px;line-height:1.2}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--desk);border-color:var(--ink)}
+.go-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.go-row .chip{padding:9px 4px;text-align:center}
+.go-row.four{grid-template-columns:repeat(4,1fr);margin-top:4px}
+.go-row.one{grid-template-columns:1fr}
+.chip.go{background:var(--ink);color:var(--desk);border-color:var(--ink)}
+.chip.go:hover{background:var(--brass);border-color:var(--brass)}
+.kept{margin-top:8px}
+.kept:empty{display:none}
+.kept .pair{display:inline-flex}
+.kept .pair .chip:first-child{border-right:0;border-radius:2px 0 0 2px}
+.kept .pair .chip:last-child{border-radius:0 2px 2px 0;padding:5px 7px;color:var(--ink-2)}
+.ctl{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:10px;margin-bottom:9px}
+.ctl label{font-size:13px}
+.ctl label b{font:italic 500 16px/1 var(--display);margin-right:7px}
+.ctl label i{font-style:normal;color:var(--ink-2)}
+.num{display:flex;align-items:baseline;gap:4px;color:var(--ink-2);font-size:11px}
+.num input{width:6ch;text-align:right;background:none;border:0;border-bottom:1px solid transparent;padding:0;font:500 13px var(--mono);
+  color:var(--ink);font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
+.num input:hover,.num input:focus{border-bottom-color:var(--ink-2)}
+.num input::placeholder{color:var(--ink-2);opacity:.6}
+@media (pointer:coarse){.num input{font-size:16px;width:5.5ch;padding:5px 0;border-bottom-color:var(--rule)}.num{align-items:center}}
+.num input::-webkit-outer-spin-button,.num input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input[type=range]{grid-column:1/-1;-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:none;cursor:pointer;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--ink) var(--p),var(--rule) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6px;border-radius:50%;background:var(--desk);border:1.5px solid var(--ink);transition:background .12s,border-color .12s,transform .12s}
+input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{background:var(--brass);border-color:var(--brass);transform:scale(1.15)}
+input[type=range]::-moz-range-track{height:2px;background:var(--rule)}
+input[type=range]::-moz-range-progress{height:2px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:var(--desk);border:1.5px solid var(--ink)}
+input[type=range]:hover::-moz-range-thumb{background:var(--brass);border-color:var(--brass)}
+input:disabled{opacity:.35;cursor:default}
+.ctl.off label{opacity:.4}
+.link{display:flex;align-items:center;gap:8px;margin:-2px 0 9px;font-size:12px;color:var(--ink-2);cursor:pointer}
+.link input{appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;border:1.5px solid var(--ink);border-radius:2px;cursor:pointer}
+.link input:checked{background:var(--ink);box-shadow:inset 0 0 0 2px var(--desk)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 12px;border:1px solid var(--rule);border-radius:2px}
+.seg label{position:relative;text-align:center;padding:5px 0;font-size:12px;cursor:pointer}
+.seg label + label{border-left:1px solid var(--rule)}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg label:has(input:checked){background:var(--ink);color:var(--desk)}
+.seg label:has(input:focus-visible){outline:2px solid var(--brass);outline-offset:2px}
+.seg label:has(input:disabled){opacity:.38;cursor:default}
+.row-label{font-size:13px;display:flex;justify-content:space-between}
+.row-label i{font-style:normal;color:var(--ink-2);font-size:11px}
+.ends{grid-column:1/-1;display:flex;justify-content:space-between;font-size:10px;letter-spacing:.08em;color:var(--ink-2);margin-top:-4px}
+.chip.pal i{display:inline-block;width:22px;height:8px;margin-right:6px;border-radius:1px;vertical-align:middle;border:1px solid var(--rule)}
+.stops{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 10px}
+.stops .chip{width:30px;height:30px;padding:0;text-align:center;font-size:15px}
+input[type=color]{-webkit-appearance:none;appearance:none;width:30px;height:30px;padding:0;border:1px solid var(--ink-2);border-radius:2px;background:none;cursor:pointer}
+input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:1px}
+input[type=color]::-moz-color-swatch{border:0;border-radius:1px}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg.four{grid-template-columns:repeat(4,1fr)}
+.seg.five{grid-template-columns:repeat(5,1fr)}
+.seg small{display:block;font-size:9px;letter-spacing:.04em;opacity:.7;margin-top:1px}
+:root:not([data-curve=osse]) .only-osse,:root:not([data-curve=rosse]) .only-rosse,:root:not([data-curve=jmlc]) .only-jmlc,:root:not([data-free]) .only-free,:root:not([data-fc]) .only-fc,:root[data-fc] .not-fc{display:none}
+.note .chip{margin:6px 0 0;display:block}
+.read{margin:0;display:grid;grid-template-columns:1fr auto;row-gap:5px;column-gap:12px;font-variant-numeric:tabular-nums}
+.read dt{color:var(--ink-2)}
+.read dd{margin:0;text-align:right;max-width:200px}
+.note{margin:8px 0 0;font-size:11px;color:var(--ink-2)}
+.exports{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.exports .chip{padding:8px 9px;text-align:center}
+.loader{display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:4px}
+.loader input{min-width:0;background:none;border:1px solid var(--rule);border-radius:2px;padding:8px 9px;font-size:12px}
+.loader input::placeholder{color:var(--ink-2);opacity:.7}
+.loader .chip{padding:8px 16px}
+@media (pointer:coarse){.loader input{font-size:16px}}
+.status{min-height:1.5em;margin:8px 0 0;font-size:11px;color:var(--brass)}
+</style>
+<aside class="panel" aria-label="Controls">
+
+  <section>
+    <h2>Shapes</h2>
+    <div class="row-label"><span>Random</span><i>R rolls the shape</i></div>
+    <div class="go-row four">
+      <button class="chip go" type="button" id="random" title="Shortcut: R">Shape</button>
+      <button class="chip go" type="button" id="random-size">Size</button>
+      <button class="chip go" type="button" id="random-profile">Profile</button>
+      <button class="chip go" type="button" id="random-all">All</button>
+    </div>
+    <div class="go-row one"><button class="chip" type="button" id="keep">Keep this one</button></div>
+    <div class="chips" id="presets">
+      <button class="chip" type="button" data-preset="0" aria-pressed="true">No. 001</button>
+      <button class="chip" type="button" data-preset="1" aria-pressed="false">Oval</button>
+      <button class="chip" type="button" data-preset="2" aria-pressed="false">Slot</button>
+      <button class="chip" type="button" data-preset="3" aria-pressed="false">Trefoil</button>
+      <button class="chip" type="button" data-preset="4" aria-pressed="false">Cinquefoil</button>
+      <button class="chip" type="button" data-preset="5" aria-pressed="false">Star</button>
+      <button class="chip" type="button" data-preset="6" aria-pressed="false">R-OSSE</button>
+      <button class="chip" type="button" data-preset="7" aria-pressed="false">Tractrix</button>
+      <button class="chip" type="button" data-preset="8" aria-pressed="false">JMLC</button>
+    </div>
+    <div class="chips kept" id="kept" aria-label="Kept shapes"></div>
+  </section>
+
+  <section>
+    <h2>Mouth <small>millimetres</small></h2>
+    <div class="ctl"><label for="W">Width</label><span class="num"><input type="number" id="W-n" min="60" max="900" step="1" value="240" aria-label="Width in millimetres">mm</span>
+      <input type="range" id="W" min="60" max="900" step="1" value="240"></div>
+    <div class="ctl"><label for="H">Height</label><span class="num"><input type="number" id="H-n" min="60" max="900" step="1" value="145" aria-label="Height in millimetres">mm</span>
+      <input type="range" id="H" min="60" max="900" step="1" value="145"></div>
+    <div class="ctl"><label for="D">Depth</label><span class="num"><input type="number" id="D-n" min="30" max="600" step="1" value="120" aria-label="Depth in millimetres">mm</span>
+      <input type="range" id="D" min="30" max="600" step="1" value="120"></div>
+    <div class="row-label"><span>Lock size to a print bed</span><i>outside size</i></div>
+    <div class="seg" role="radiogroup" aria-label="Lock size to a print bed" style="margin-bottom:0">
+      <label><input type="radio" name="bed" id="bed-off" value="off" checked>Off</label>
+      <label><input type="radio" name="bed" id="bed-256" value="256">256</label>
+      <label><input type="radio" name="bed" id="bed-340" value="340">340 &times; 320</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Superformula</h2>
+    <div class="ctl"><label for="m"><b>m</b><i>corners</i></label><span class="num"><input type="number" id="m-n" min="0" max="12" step="1" value="4" aria-label="m"></span>
+      <input type="range" id="m" min="0" max="12" step="1" value="4"></div>
+    <div class="ctl"><label for="n1"><b>n&#8321;</b><i>sharpness</i></label><span class="num"><input type="number" id="n1-n" min="0.3" max="12" step="0.05" value="0.80" aria-label="n1"></span>
+      <input type="range" id="n1" min="0" max="1000" step="1" value="266"></div>
+    <div class="ctl"><label for="n2"><b>n&#8322;</b><i>bulge</i></label><span class="num"><input type="number" id="n2-n" min="0.3" max="12" step="0.05" value="3.10" aria-label="n2"></span>
+      <input type="range" id="n2" min="0" max="1000" step="1" value="633"></div>
+    <label class="link" for="link"><input type="checkbox" id="link" checked>Keep n&#8323; equal to n&#8322;</label>
+    <div class="ctl off" id="n3-row"><label for="n3"><b>n&#8323;</b><i>bulge, sine side</i></label><span class="num"><input type="number" id="n3-n" min="0.3" max="12" step="0.05" value="3.10" aria-label="n3" disabled></span>
+      <input type="range" id="n3" min="0" max="1000" step="1" value="633" disabled></div>
+  </section>
+
+  <section>
+    <h2>Profile <small id="curve-note">OS-SE wall, as in Ath</small></h2>
+    <div class="row-label"><span>Throat</span><i>round, at the driver</i></div>
+    <div class="seg" role="radiogroup" aria-label="Throat diameter">
+      <label><input type="radio" name="throat" id="t254" value="25.4" checked>1&Prime;</label>
+      <label><input type="radio" name="throat" id="t356" value="35.6">1.4&Prime;</label>
+      <label><input type="radio" name="throat" id="t508" value="50.8">2&Prime;</label>
+    </div>
+    <div class="row-label"><span>Wall curve</span><i>how the wall runs, throat to mouth</i></div>
+    <div class="seg four" role="radiogroup" aria-label="Wall curve">
+      <label><input type="radio" name="curve" id="curve-osse" value="osse" checked>OS-SE <small>baffled</small></label>
+      <label><input type="radio" name="curve" id="curve-rosse" value="rosse">R-OSSE <small>free</small></label>
+      <label><input type="radio" name="curve" id="curve-tractrix" value="tractrix">Tractrix <small>baffled</small></label>
+      <label><input type="radio" name="curve" id="curve-jmlc" value="jmlc">JMLC <small>free</small></label>
+    </div>
+    <p class="note only-fc" id="fc-note" style="margin:-4px 0 12px">A tractrix or JMLC horn has one true depth for its mouth size. Any other depth stretches the curve. The Readout gives the cutoff.
+      <button class="chip" type="button" id="true-depth">Set the true depth</button></p>
+    <div class="ctl only-jmlc"><label for="jt">Flare <i>hypex T</i></label><span class="num"><input type="number" id="jt-n" min="0.3" max="1.2" step="0.05" value="0.80" aria-label="JMLC hypex T"></span>
+      <input type="range" id="jt" min="0.3" max="1.2" step="0.05" value="0.8"><span class="ends"><span>slow start, longer horn</span><span>exponential and past</span></span></div>
+    <div class="ctl only-jmlc"><label for="jr">Roll-back <i>wall turn</i></label><span class="num"><input type="number" id="jr-n" min="90" max="175" step="5" value="160" aria-label="JMLC roll-back, how far the wall turns, in degrees">&deg;</span>
+      <input type="range" id="jr" min="90" max="175" step="5" value="160"><span class="ends"><span>ends square, like a tractrix</span><span>curls right back</span></span></div>
+    <div class="ctl not-fc"><label for="ta">Throat angle <i>Throat.Angle</i></label><span class="num"><input type="number" id="ta-n" min="0" max="20" step="0.5" value="8.0" aria-label="Throat angle in degrees">&deg;</span>
+      <input type="range" id="ta" min="0" max="20" step="0.5" value="8"><span class="ends"><span>straight out of the driver</span><span>already opening</span></span></div>
+    <div class="ctl only-osse"><label for="osk">Throat blend <i>OS.k</i></label><span class="num"><input type="number" id="osk-n" min="1" max="8" step="0.1" value="4.0" aria-label="Throat blend, OS k"></span>
+      <input type="range" id="osk" min="1" max="8" step="0.1" value="4"><span class="ends"><span>tight turn</span><span>long, gentle turn</span></span></div>
+    <div class="ctl only-osse"><label for="ts">Mouth roll <i>Term.s</i></label><span class="num"><input type="number" id="ts-n" min="0" max="1" step="0.01" value="0.25" aria-label="Mouth roll, Term s"></span>
+      <input type="range" id="ts" min="0" max="1" step="0.01" value="0.25"><span class="ends"><span>straight to the lip</span><span>big curl</span></span></div>
+    <div class="ctl only-osse"><label for="tn">Roll sharpness <i>Term.n</i></label><span class="num"><input type="number" id="tn-n" min="2" max="10" step="0.1" value="4.0" aria-label="Roll sharpness, Term n"></span>
+      <input type="range" id="tn" min="2" max="10" step="0.1" value="4"><span class="ends"><span>gradual</span><span>late and tight</span></span></div>
+    <div class="ctl only-rosse"><label for="rk">Throat blend <i>k</i></label><span class="num"><input type="number" id="rk-n" min="0.5" max="3" step="0.05" value="1.50" aria-label="R-OSSE k, throat blend"></span>
+      <input type="range" id="rk" min="0.5" max="3" step="0.05" value="1.5"><span class="ends"><span>tight turn</span><span>long, gentle turn</span></span></div>
+    <div class="ctl only-rosse"><label for="rq">Throat hold <i>q</i></label><span class="num"><input type="number" id="rq-n" min="2" max="6" step="0.1" value="3.6" aria-label="R-OSSE q, how long the throat curve holds"></span>
+      <input type="range" id="rq" min="2" max="6" step="0.1" value="3.6"><span class="ends"><span>rolls early</span><span>holds the OS wall longer</span></span></div>
+    <div class="ctl only-rosse"><label for="rm">Apex position <i>m</i></label><span class="num"><input type="number" id="rm-n" min="0.5" max="0.95" step="0.01" value="0.85" aria-label="R-OSSE m, where along the wall the front-most point sits"></span>
+      <input type="range" id="rm" min="0.5" max="0.95" step="0.01" value="0.85"><span class="ends"><span>front early, long roll-back</span><span>front late, short lip</span></span></div>
+    <div class="ctl only-rosse"><label for="rr">Apex radius <i>r</i></label><span class="num"><input type="number" id="rr-n" min="0.1" max="1" step="0.01" value="0.35" aria-label="R-OSSE r, how round the front of the lip is"></span>
+      <input type="range" id="rr" min="0.1" max="1" step="0.01" value="0.35"><span class="ends"><span>sharp front</span><span>fat, round front</span></span></div>
+    <div class="ctl only-rosse"><label for="rb">Bend <i>b</i></label><span class="num"><input type="number" id="rb-n" min="0" max="0.6" step="0.01" value="0.30" aria-label="R-OSSE b, how far the rim bends back"></span>
+      <input type="range" id="rb" min="0" max="0.6" step="0.01" value="0.3"><span class="ends"><span>rim stays forward</span><span>rim curls further back</span></span></div>
+    <div class="ctl"><label for="contours">Contours</label><span class="num"><input type="number" id="contours-n" min="8" max="60" step="1" value="34" aria-label="Number of contours"></span>
+      <input type="range" id="contours" min="8" max="60" step="1" value="34"></div>
+  </section>
+
+  <section>
+    <h2>Color <small>throat to mouth</small></h2>
+    <div class="chips" id="palettes">
+      <button class="chip pal" type="button" data-pal="ink" aria-pressed="true">Ink</button>
+      <button class="chip pal" type="button" data-pal="burple" aria-pressed="false"><i></i>Burple</button>
+      <button class="chip pal" type="button" data-pal="ember" aria-pressed="false"><i></i>Ember</button>
+      <button class="chip pal" type="button" data-pal="tide" aria-pressed="false"><i></i>Tide</button>
+      <button class="chip pal" type="button" data-pal="topo" aria-pressed="false"><i></i>Topo</button>
+      <button class="chip pal" type="button" data-pal="brass" aria-pressed="false"><i></i>Brass</button>
+    </div>
+    <div id="grad-tools" hidden>
+      <div class="stops" id="stops">
+        <input type="color" id="c0" value="#3b1a78" aria-label="Color stop 1">
+        <input type="color" id="c1" value="#6d28d9" aria-label="Color stop 2">
+        <input type="color" id="c2" value="#b05cf0" aria-label="Color stop 3">
+        <input type="color" id="c3" value="#f3b0ff" aria-label="Color stop 4">
+        <input type="color" id="c4" value="#f3b0ff" aria-label="Color stop 5" hidden>
+        <input type="color" id="c5" value="#f3b0ff" aria-label="Color stop 6" hidden>
+        <button class="chip" type="button" id="stop-less" aria-label="Remove the last color stop">&minus;</button>
+        <button class="chip" type="button" id="stop-more" aria-label="Add a color stop">+</button>
+      </div>
+      <div class="seg two" role="radiogroup" aria-label="What takes the color">
+        <label><input type="radio" name="colorOn" id="on-lines" value="lines" checked>Lines</label>
+        <label><input type="radio" name="colorOn" id="on-fill" value="fill">Filled</label>
+      </div>
+      <label class="link" for="flip"><input type="checkbox" id="flip">Flip direction</label>
+    </div>
+    <p class="note">Pick a palette, then change any stop to make your own. Up to six stops.</p>
+  </section>
+
+  <section>
+    <h2>Readout</h2>
+    <dl class="read">
+      <dt>Mouth area</dt><dd id="r-area"></dd>
+      <dt>Expansion, throat to mouth</dt><dd id="r-exp"></dd>
+      <dt>Coverage on the axes</dt><dd id="r-cov"></dd>
+      <dt>Depth rule (aim for 42)</dt><dd id="r-ridge"></dd>
+      <dt>Holds pattern from</dt><dd id="r-ctl"></dd>
+      <dt>Deepest pinch</dt><dd id="r-pinch"></dd>
+      <dt>Wall curve</dt><dd id="r-osse"></dd>
+    </dl>
+    <p class="note">Geometry only. Coverage is the angle the straight part of the wall is set to, not a simulated beamwidth. Coverage is read where the outline crosses the horizontal and vertical axes. "Holds pattern from" is wide / tall. The depth rule and the pinch notes are rules of thumb from earlier horn simulations.</p>
+  </section>
+
+  <section>
+    <h2>Print <small>standard flange</small></h2>
+    <div class="ctl"><label for="wall">Wall</label><span class="num"><input type="number" id="wall-n" min="2" max="10" step="0.5" value="4.0" aria-label="Wall thickness in millimetres">mm</span>
+      <input type="range" id="wall" min="2" max="10" step="0.5" value="4"></div>
+    <div class="row-label"><span id="face-title">Mouth face</span><i id="face-hint">flat plate to mount on a panel</i></div>
+    <div class="seg five" role="radiogroup" aria-label="Mouth face">
+      <label><input type="radio" name="face" id="face-none" value="none" checked>None</label>
+      <label><input type="radio" name="face" id="face-rect" value="rect">Rect</label>
+      <label><input type="radio" name="face" id="face-square" value="square">Square</label>
+      <label><input type="radio" name="face" id="face-circle" value="circle">Circle</label>
+      <label><input type="radio" name="face" id="face-oval" value="oval">Oval</label>
+    </div>
+    <p class="note only-free" id="face-note">With a free-standing curve (R-OSSE, JMLC) this is the shape of the rim, not a flat plate. The horn stays the superformula's and blends into this shape toward the lip. None keeps the superformula to the rim. Circle and Square use the larger of width and height.</p>
+    <div class="ctl off" id="fm-row"><label for="fm">Face margin <i>beyond the mouth</i></label><span class="num"><input type="number" id="fm-n" min="4" max="60" step="1" value="15" aria-label="Face margin in millimetres" disabled>mm</span>
+      <input type="range" id="fm" min="4" max="60" step="1" value="15" disabled></div>
+    <div class="ctl off" id="ft-row"><label for="ft">Face thickness</label><span class="num"><input type="number" id="ft-n" min="3" max="18" step="0.5" value="6.0" aria-label="Face thickness in millimetres" disabled>mm</span>
+      <input type="range" id="ft" min="3" max="18" step="0.5" value="6" disabled></div>
+    <div class="ctl off" id="fb-row"><label for="fb"><span id="fb-title">Blend into face</span> <i>Morph</i></label><span class="num"><input type="number" id="fb-n" min="0" max="90" step="5" value="40" aria-label="Share of the depth that blends into the face, percent" disabled>%</span>
+      <input type="range" id="fb" min="0" max="90" step="5" value="40" disabled><span class="ends"><span id="fb-lo">cut-out in a flat plate</span><span id="fb-hi">most of the horn blends</span></span></div>
+    <dl class="read">
+      <dt>Neck, through a 12 mm baffle</dt><dd id="r-neck"></dd>
+      <dt>Flange</dt><dd>88 mm square, 4 &times; M6</dd>
+      <dt>Flange fit</dt><dd id="r-fit"></dd>
+      <dt>Mouth face</dt><dd id="r-face"></dd>
+      <dt>Mouth as built</dt><dd id="r-built"></dd>
+      <dt>Outside size</dt><dd id="r-out"></dd>
+      <dt>256 &times; 256 &times; 256 mm bed</dt><dd id="r-bed"></dd>
+      <dt>340 &times; 320 &times; 340 mm bed</dt><dd id="r-bed2"></dd>
+    </dl>
+    <div class="row-label" style="margin-top:12px"><span>Save the print in pieces</span><i>cut to fit a bed, mouth down</i></div>
+    <div class="seg" role="radiogroup" aria-label="Save the print in pieces that fit a bed">
+      <label><input type="radio" name="split" id="split-off" value="off" checked>One piece</label>
+      <label><input type="radio" name="split" id="split-256" value="256">256</label>
+      <label><input type="radio" name="split" id="split-340" value="340">340 &times; 320</label>
+    </div>
+    <dl class="read"><dt>Pieces</dt><dd id="r-pieces"></dd></dl>
+    <p class="note" id="fit-note">The print STL is the horn with this wall, a round neck and the flange. The neck comes 1 mm long so it can be sanded flush with the back of the baffle. Saved in pieces, it is a zip with one STL per piece, each cut straight along the horn and turned mouth down.</p>
+  </section>
+
+  <section>
+    <h2>Take it with you</h2>
+    <div class="exports">
+      <button class="chip" type="button" id="copy-settings">Copy settings code</button>
+      <button class="chip" type="button" id="copy-svg">Copy plate SVG</button>
+      <button class="chip" type="button" id="save-svg" hidden>Save plate SVG</button>
+      <button class="chip" type="button" id="save-stl" hidden>Save print STL</button>
+      <button class="chip" type="button" id="save-blab" hidden>Save Boundary Lab mesh</button>
+    </div>
+    <label class="link" for="blab-fine" id="blab-fine-row" style="margin-top:10px" hidden><input type="checkbox" id="blab-fine">Fine Boundary Lab mesh, about 16k triangles. Off is the quick one, about 6k.</label>
+    <div class="row-label" style="margin-top:14px"><span>Load settings</span><i>paste a code, it loads</i></div>
+    <div class="loader">
+      <input type="text" id="load-code" placeholder="SFH1;m=6;n1=3.98;n2=5.83;W=408;H=223;D=117" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Settings code">
+      <button class="chip go" type="button" id="load-go">Load</button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+</aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/earcut@2.2.4/dist/earcut.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ---------- state ---------- */
+const LOG = { lo: 0.3, hi: 12 };
+const toLog = v => LOG.lo * Math.pow(LOG.hi / LOG.lo, v / 1000);
+const fromLog = n => 1000 * Math.log(n / LOG.lo) / Math.log(LOG.hi / LOG.lo);
+const CTL = {
+  W: { min: 60, max: 900, dp: 0 }, H: { min: 60, max: 900, dp: 0 }, D: { min: 30, max: 600, dp: 0 },
+  m: { min: 0, max: 12, dp: 0 },
+  n1: { min: 0.3, max: 12, dp: 2, log: true }, n2: { min: 0.3, max: 12, dp: 2, log: true }, n3: { min: 0.3, max: 12, dp: 2, log: true },
+  ta: { min: 0, max: 20, dp: 1 }, osk: { min: 1, max: 8, dp: 1 }, ts: { min: 0, max: 1, dp: 2 }, tn: { min: 2, max: 10, dp: 1 }, contours: { min: 8, max: 60, dp: 0 },
+  rk: { min: 0.5, max: 3, dp: 2 }, rr: { min: 0.1, max: 1, dp: 2 }, rm: { min: 0.5, max: 0.95, dp: 2 }, rb: { min: 0, max: 0.6, dp: 2 }, rq: { min: 2, max: 6, dp: 1 },
+  jt: { min: 0.3, max: 1.2, dp: 2 }, jr: { min: 90, max: 175, dp: 0 },
+  wall: { min: 2, max: 10, dp: 1 }, fm: { min: 4, max: 60, dp: 0 }, ft: { min: 3, max: 18, dp: 1 }, fb: { min: 0, max: 90, dp: 0 }
+};
+const GEO = ['W', 'H', 'D', 'm', 'n1', 'n2', 'n3', 'throat', 'ta', 'osk', 'ts', 'tn', 'rk', 'rr', 'rm', 'rb', 'rq', 'jt', 'jr'];
+const OSSE0 = { ta: 8, osk: 4, ts: 0.25, tn: 4 }, TERM_Q = 0.995;
+const JMLC0 = { jt: 0.8, jr: 160 };                                      // Le Cleac'h: hypex T, and how far round the lip rolls
+const CURVES = ['osse', 'rosse', 'tractrix', 'jmlc'], CURVE_NAME = { osse: 'OS-SE', rosse: 'R-OSSE', tractrix: 'Tractrix', jmlc: 'JMLC' };
+const FREE = { rosse: true, jmlc: true };                              // curves that roll back and stand free, with no baffle
+const curveOf = v => /^r/i.test(v) ? 'rosse' : /^t/i.test(v) ? 'tractrix' : /^[jl]/i.test(v) ? 'jmlc' : 'osse';
+const C_SOUND = 343000;                                                // mm per second
+const ROSSE0 = { rk: 1.5, rr: 0.35, rm: 0.85, rb: 0.3, rq: 3.6 };      // R-OSSE k, r, m, b, q: the values used on the hi-fi stack horns
+const THROATS = [25.4, 35.6, 50.8];
+const VIEW0 = { yaw: -0.62, pitch: 0.26 };
+const PRESETS = [
+  { name: 'No. 001',    s: { W: 240, H: 145, D: 120, m: 4, n1: 0.8, n2: 3.1, n3: 3.1, throat: 25.4, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'Oval',       s: { W: 240, H: 160, D: 125, m: 4, n1: 2,   n2: 2,   n3: 2,   throat: 25.4, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'Slot',       s: { W: 528, H: 412, D: 257, m: 4, n1: 6,   n2: 6,   n3: 6,   throat: 35.6, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'Trefoil',    s: { W: 200, H: 230, D: 130, m: 3, n1: 4.5, n2: 10,  n3: 10,  throat: 25.4, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'Cinquefoil', s: { W: 236, H: 236, D: 125, m: 5, n1: 1.2, n2: 4,   n3: 4,   throat: 25.4, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'Star',       s: { W: 250, H: 220, D: 110, m: 6, n1: 0.5, n2: 1,   n3: 1,   throat: 25.4, ta: 8, osk: 4, ts: 0.25, tn: 4 } },
+  { name: 'R-OSSE',     s: { curve: 'rosse', W: 360, H: 360, D: 115, m: 4, n1: 2, n2: 2, n3: 2, throat: 25.4, ta: 6.5, osk: 4, ts: 0.25, tn: 4, rk: 1.2, rr: 0.35, rm: 0.85, rb: 0.3, rq: 3.6 } },
+  { name: 'Tractrix',   s: { curve: 'tractrix', W: 240, H: 240, D: 233, m: 4, n1: 2, n2: 2, n3: 2, throat: 25.4 } },
+  { name: 'JMLC',       s: { curve: 'jmlc', W: 336, H: 336, D: 202, m: 4, n1: 2, n2: 2, n3: 2, throat: 25.4, jt: 0.8, jr: 160 } }
+];
+// a starter shape is a shape: it keeps the wall curve you are on. Only the R-OSSE starter names a curve.
+const PALETTES = {
+  burple: ['#3b1a78', '#6d28d9', '#b05cf0', '#f3b0ff'],
+  ember:  ['#5a1a6b', '#b3243f', '#e8622a', '#f6c445'],
+  tide:   ['#1d4e89', '#13808f', '#4fc3b0', '#cfeedd'],
+  topo:   ['#2d6a4f', '#95b46a', '#e0c66f', '#b5713d', '#6e3b23'],
+  brass:  ['#6b3f0c', '#b8860b', '#f0d58a']
+};
+const HEX = /^#[0-9a-f]{6}$/i;
+const SPEEDS = [1, 2, 4, 0.5];                              // turntable speeds, in tap order
+const DEFAULT = Object.assign({ link: true, contours: 34, name: 'No. 001', named: false, spin: true, spinMode: 'turn', spinSpeed: 1,
+  colorMode: 'ink', stops: PALETTES.burple, colorOn: 'lines', flip: false, wall: 4, blabFine: false, bed: 'off', split: 'off', face: 'none', fm: 15, ft: 6, fb: 40, curve: 'osse' }, VIEW0, OSSE0, ROSSE0, JMLC0, PRESETS[0].s, { curve: 'osse' });
+let state = Object.assign({}, DEFAULT, { stops: DEFAULT.stops.slice() });
+let kept = [];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function sanitize(o) {
+  const s = Object.assign({}, DEFAULT, { stops: DEFAULT.stops.slice() });
+  if (!o || typeof o !== 'object') return s;
+  s.colorMode = o.colorMode === 'grad' ? 'grad' : 'ink';
+  if (Array.isArray(o.stops)) { const st = o.stops.filter(c => HEX.test(c)).slice(0, 6); if (st.length >= 2) s.stops = st; }
+  s.colorOn = o.colorOn === 'fill' ? 'fill' : 'lines';
+  s.flip = !!o.flip;
+  s.blabFine = !!o.blabFine;
+  s.bed = o.bed === '256' || o.bed === '340' ? o.bed : 'off';
+  s.split = o.split === '256' || o.split === '340' ? o.split : 'off';
+  s.face = ['rect', 'square', 'circle', 'oval'].includes(o.face) ? o.face : 'none';
+  s.curve = CURVES.includes(o.curve) ? o.curve : 'osse';
+  for (const k in CTL) { const v = +o[k]; if (isFinite(v)) s[k] = round(clamp(v, CTL[k].min, CTL[k].max), CTL[k].dp); }
+  if (THROATS.includes(+o.throat)) s.throat = +o.throat;
+  s.link = o.link !== false;
+  if (s.link) s.n3 = s.n2;
+  if (typeof o.name === 'string') s.name = o.name.slice(0, 24);
+  s.named = !!o.named;
+  if (isFinite(+o.yaw)) s.yaw = +o.yaw;
+  if (isFinite(+o.pitch)) s.pitch = clamp(+o.pitch, -1.5, 1.5);
+  s.spin = o.spin !== false;
+  s.spinSpeed = SPEEDS.includes(o.spinSpeed) ? o.spinSpeed : 1;
+  s.spinMode = o.spinMode === '360' ? '360' : 'turn';
+  return s;
+}
+function round(v, dp) { const p = Math.pow(10, dp); return Math.round(v * p) / p; }
+const same = s => (s.curve === undefined || s.curve === state.curve) && GEO.every(k => s[k] === undefined || Math.abs(s[k] - state[k]) < 1e-6);
+function autoName() {
+  for (const p of PRESETS) if (same(p.s)) return p.name;
+  for (const k of kept) if (same(k.s)) return k.name;
+  return 'Study';
+}
+
+/* ---------- local storage (one browser's convenience only) ---------- */
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+let persistT = 0;
+function persist() { clearTimeout(persistT); persistT = setTimeout(() => store.set('sfhorn:last:v1', state), 300); }
+
+/* ---------- geometry ---------- */
+const trig = new Map();
+function trigFor(np) {
+  let t = trig.get(np);
+  if (!t) { t = { c: new Float64Array(np), s: new Float64Array(np) }; for (let i = 0; i < np; i++) { t.c[i] = Math.cos(TAU * i / np); t.s[i] = Math.sin(TAU * i / np); } trig.set(np, t); }
+  return t;
+}
+// sample count that always lands a point on every corner of the shape
+const npFor = target => state.m > 0 ? state.m * Math.max(1, Math.round(target / state.m)) : target;
+
+// ---- wall curves that are stepped or solved per direction -------------------------------------------------------------------
+// R-OSSE (Ath): the wall is a curve in t from throat (0) to rim (1) that rolls back on itself, for a horn with no baffle.
+//   x(t) = L [sqrt(r^2 + m^2) - sqrt(r^2 + (t - m)^2)] + b L [sqrt(r^2 + (1 - m)^2) - sqrt(r^2 + m^2)] t^2
+//   y(t) = (1 - t^q) [sqrt(c1 + c2 L t + c3 L^2 t^2) + r0 (1 - k)] + t^q [R + L (1 - sqrt(1 + c3 (t - 1)^2))]
+//   c1 = (k r0)^2, c2 = 2 k r0 tan(a0), c3 = tan^2(a), L = [sqrt(c2^2 - 4 c3 (c1 - (R + r0 (k - 1))^2)) - c2] / (2 c3)
+// R is the rim radius in each direction. Depth is the front-most point, which fixes L; each direction gets the angle a that gives that L.
+function rosseSolver(r0, t0) {
+  const kR = state.rk, rO = state.rr, mO = state.rm, bO = state.rb, q = state.rq, c1 = (kR * r0) ** 2, c2 = 2 * kR * r0 * t0;
+  const g = tt => Math.hypot(rO, mO) - Math.hypot(rO, tt - mO) + bO * (Math.hypot(rO, 1 - mO) - Math.hypot(rO, mO)) * tt * tt;
+  let gmax = 0; for (let i = 0; i <= 2000; i++) { const v = g(i / 2000); if (v > gmax) gmax = v; }
+  const Lr = state.D / gmax, A_LO = Math.tan(0.5 * Math.PI / 180) ** 2, A_HI = Math.tan(88 * Math.PI / 180) ** 2;
+  const lenFor = (c3, Q) => (Math.sqrt(c2 * c2 - 4 * c3 * (c1 - Q * Q)) - c2) / (2 * c3);
+  const S = { Lr, g, sets: null, r: 0, z: 0, u: 0, tq: 0, gu: 0,
+    fit(R) {
+      const np = R.length, t2 = new Float64Array(np), L = new Float64Array(np); let tight = 0;
+      for (let i = 0; i < np; i++) {
+        const Q = Math.max(R[i], r0 * 1.02) + r0 * (kR - 1);
+        if (lenFor(A_LO, Q) <= Lr) { t2[i] = A_LO; L[i] = lenFor(A_LO, Q); tight++; }             // too close in for this depth even with a straight wall: it ends short
+        else if (lenFor(A_HI, Q) >= Lr) { t2[i] = A_HI; L[i] = Lr; }
+        else { let lo = A_LO, hi = A_HI; for (let it = 0; it < 60; it++) { const mid = Math.sqrt(lo * hi); if (lenFor(mid, Q) > Lr) lo = mid; else hi = mid; } t2[i] = Math.sqrt(lo * hi); L[i] = Lr; }
+      }
+      return { R: R.slice(), t2, L, tight };
+    },
+    at(u) { S.u = u; S.tq = Math.pow(u, q); S.gu = g(u); },
+    pt(i, n) { const st = S.sets[n], L = st.L[i], c3 = st.t2[i], u = S.u;
+      S.r = (1 - S.tq) * (Math.sqrt(c1 + c2 * L * u + c3 * L * L * u * u) + r0 * (1 - kR)) + S.tq * (st.R[i] + L * (1 - Math.sqrt(1 + c3 * (u - 1) * (u - 1)))); S.z = L * S.gu; } };
+  return S;
+}
+// JMLC (Le Cleac'h). There is no formula for the wall: it is stepped out from three rules.
+//   1. Every wavefront is the one before it moved on by a fixed distance.
+//   2. The wall meets every wavefront square.
+//   3. The wavefront's area follows the hypex law A = A0 (cosh(s / x0) + T sinh(s / x0))^2, with x0 = c / (2 pi fc).
+// So a wavefront is the flat disc from the throat plus the involute of the wall, and each step adds a fan of rays at the wall just
+// wide enough to make up the area. The table holds the wall for a run of cutoffs; a direction takes the one whose rim lands on its outline.
+let jmlcCache = null;
+function jmlcTable(r0, T, endDeg) {
+  const key = r0 + '|' + T + '|' + endDeg; if (jmlcCache && jmlcCache.key === key) return jmlcCache;
+  const NG = 56, K = 161, end = endDeg * Math.PI / 180, lo0 = r0 * 0.2, hi0 = 560;
+  const x0s = new Float64Array(NG), rim = new Float64Array(NG), ys = [], xs = [];
+  for (let gI = 0; gI < NG; gI++) {
+    const x0 = lo0 * Math.pow(hi0 / lo0, gI / (NG - 1)), ds = x0 / 120, A0 = Math.PI * r0 * r0, px = [0], py = [r0];
+    let x = 0, y = r0, th = 0, s = 0, S1 = 0, S2 = 0, S3 = 0, S4 = 0, S5 = 0, last = 1;
+    for (let step = 0; step < 6000 && th < end; step++) {
+      const sig = s, s1 = s + ds, h = Math.cosh(s1 / x0) + T * Math.sinh(s1 / x0);
+      const need = ((A0 * h * h - A0) / TAU - (s1 * S1 - S2 + s1 * s1 * S3 - 2 * s1 * S4 + S5)) / ds;     // = y dth + ds (cos th - cos th')
+      let tn = th;
+      if (need > 0) { tn = Math.min(Math.PI, th + need / y); for (let it = 0; it < 8; it++) { const f = y * (tn - th) + ds * (Math.cos(th) - Math.cos(tn)) - need; tn = Math.min(Math.PI, Math.max(th, tn - f / (y + ds * Math.sin(tn)))); } }
+      const dth = tn - th, c = Math.cos(th) - Math.cos(tn);
+      S1 += y * dth; S2 += sig * y * dth; S3 += c; S4 += sig * c; S5 += sig * sig * c;
+      last = tn >= end && tn > th ? (end - th) / (tn - th) : 1;                    // stop part way through the step that passes the end angle
+      th = tn; x += last * ds * Math.cos(th); y += last * ds * Math.sin(th); s = s1; px.push(x); py.push(y);
+    }
+    const n = px.length - 1, span = n - 1 + last, ya = new Float64Array(K), xa = new Float64Array(K);
+    for (let k = 0; k < K; k++) {                                                  // K points evenly along the wall
+      const t = span * k / (K - 1), j = Math.min(n - 1, Math.floor(t)), f = j === n - 1 ? Math.min(1, (t - j) / last) : t - j;
+      ya[k] = py[j] + f * (py[j + 1] - py[j]); xa[k] = px[j] + f * (px[j + 1] - px[j]);
+    }
+    x0s[gI] = x0; rim[gI] = Math.max(ya[K - 1], gI ? rim[gI - 1] + 1e-6 : 0); ys.push(ya); xs.push(xa);
+  }
+  return jmlcCache = { key, NG, K, x0s, rim, ys, xs };
+}
+function jmlcSolver(r0) {
+  const T = jmlcTable(r0, state.jt, state.jr), K = T.K, NG = T.NG, D = state.D;
+  const S = { sets: null, r: 0, z: 0, k: 0, fk: 0,
+    fit(R) {
+      const np = R.length, g = new Int16Array(np), f = new Float64Array(np), front = new Float64Array(np); let tight = 0;
+      for (let i = 0; i < np; i++) {
+        if (R[i] <= T.rim[0]) { if (R[i] < T.rim[0] * 0.98) tight++; }
+        else if (R[i] >= T.rim[NG - 1]) { g[i] = NG - 2; f[i] = 1; }
+        else { let lo = 0, hi = NG - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (T.rim[mid] <= R[i]) lo = mid; else hi = mid; } g[i] = lo; f[i] = (R[i] - T.rim[lo]) / (T.rim[lo + 1] - T.rim[lo]); }
+        const xa = T.xs[g[i]], xb = T.xs[g[i] + 1]; let fr = 1e-9; for (let k = 0; k < K; k++) { const v = xa[k] + f[i] * (xb[k] - xa[k]); if (v > fr) fr = v; }
+        front[i] = fr;                                                             // this direction's true depth; it is stretched to the Depth set
+      }
+      return { g, f, front, tight };
+    },
+    at(u) { const p = Math.min(1, Math.max(0, u)) * (K - 1); S.k = Math.min(K - 2, Math.floor(p)); S.fk = p - S.k; },
+    pt(i, n) { const st = S.sets[n], g = st.g[i], f = st.f[i], k = S.k, fk = S.fk, ya = T.ys[g], yb = T.ys[g + 1], xa = T.xs[g], xb = T.xs[g + 1];
+      const y0 = ya[k] + fk * (ya[k + 1] - ya[k]), y1 = yb[k] + fk * (yb[k + 1] - yb[k]), x0 = xa[k] + fk * (xa[k + 1] - xa[k]), x1 = xb[k] + fk * (xb[k + 1] - xb[k]);
+      S.r = y0 + f * (y1 - y0); S.z = (x0 + f * (x1 - x0)) * D / st.front[i]; },
+    fcOf(st, i) { const a = T.x0s[st.g[i]], b = T.x0s[st.g[i] + 1]; return C_SOUND / (TAU * a * Math.pow(b / a, st.f[i])); } };
+  return S;
+}
+// one point of a free-standing wall: radius and distance in front of the throat, in direction i at u along the wall
+function freeRZ(M, i, u) {
+  const F = M.free, mix = F.mix; F.at(u);
+  let w = 1; if (mix) { const v = Math.max(0, (u - mix.u0) / (1 - mix.u0)); w = v * v * (3 - 2 * v); }
+  F.pt(i, 0); let r = F.r, z = F.z;
+  if (w < 1) { F.pt(i, 1); r = w * r + (1 - w) * F.r; z = w * z + (1 - w) * F.z; }
+  return [r, z];
+}
+function mouthShape(np) {
+  const { m, n1, n2, n3, W, H } = state, t = trigFor(np);
+  const x = new Float64Array(np), y = new Float64Array(np);
+  let x0 = 1e99, x1 = -1e99, y0 = 1e99, y1 = -1e99;
+  for (let i = 0; i < np; i++) {
+    const a = m * (TAU * i / np) / 4;
+    let r = Math.pow(Math.pow(Math.abs(Math.cos(a)), n2) + Math.pow(Math.abs(Math.sin(a)), n3), -1 / n1);
+    if (!isFinite(r) || r > 1e6) r = 1e6;
+    const px = r * t.c[i], py = r * t.s[i];
+    x[i] = px; y[i] = py;
+    if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+  }
+  const sx = W / (x1 - x0), sy = H / (y1 - y0);
+  let area = 0;
+  for (let i = 0; i < np; i++) { x[i] *= sx; y[i] *= sy; }
+  for (let i = 0, j = np - 1; i < np; j = i++) area += x[j] * y[i] - x[i] * y[j];
+  // The wall along each direction is Ath's OS-SE curve:
+  //   r(z) = sqrt((k r0)^2 + 2 k r0 z tan(a0) + z^2 tan^2(a)) + r0 (1 - k) + (L s / q) (1 - (1 - (q z / L)^n)^(1/n))
+  // The superformula outline is the guide: each direction gets the coverage angle a that lands its wall on the outline at the mouth.
+  const r0 = state.throat / 2, L = state.D, k = state.osk, t0 = Math.tan(state.ta * Math.PI / 180), q = TERM_Q, n = state.tn;
+  const base = (k * r0) ** 2, lin = 2 * k * r0 * t0, term1 = (L / q) * (1 - Math.pow(1 - Math.pow(q, n), 1 / n)), osMin = Math.sqrt(base + lin * L) + r0 * (1 - k);
+  const dx = new Float64Array(np), dy = new Float64Array(np), R = new Float64Array(np), t2 = new Float64Array(np), sI = new Float64Array(np), cone = new Uint8Array(np);
+  let eased = 0, straight = 0;
+  for (let i = 0; i < np; i++) {
+    R[i] = Math.hypot(x[i], y[i]) || 1e-9; dx[i] = x[i] / R[i]; dy[i] = y[i] / R[i];
+    const A = R[i] - r0 * (1 - k) - state.ts * term1; sI[i] = state.ts; t2[i] = (A * A - base - lin * L) / (L * L);
+    if (!(A > 0) || t2[i] < 0) {            // the outline is too close for the full roll here: ease the roll, then give up on the curve
+      t2[i] = 0; sI[i] = Math.max(0, (R[i] - osMin) / term1);
+      if (R[i] < osMin) { cone[i] = 1; straight++; } else eased++;
+    }
+  }
+  const M = { np, x, y, c: t.c, s: t.s, x0: x0 * sx, x1: x1 * sx, y0: y0 * sy, y1: y1 * sy, area: Math.abs(area) / 2,
+    dx, dy, R, t2, sI, cone, eased: eased / np, straight: straight / np, wall: { r0, L, k, q, n, base, lin }, grow: null, u0: 1, rosse: null, free: null, tract: null, fc: null };
+  const q4 = Math.round(np / 4) % np; let widest = 0; for (let i = 1; i < np; i++) if (R[i] > R[widest]) widest = i;
+  if (state.curve === 'tractrix') {
+    // Tractrix: x = a ln((a + sqrt(a^2 - r^2)) / r) - sqrt(a^2 - r^2), x measured back from the mouth, a = mouth radius = c / (2 pi fc).
+    // Each direction is the tractrix of its own mouth radius. Its true length is stretched or squeezed to the Depth set.
+    const a = new Float64Array(np), tau0 = new Float64Array(np), len = new Float64Array(np); let tight = 0;
+    for (let i = 0; i < np; i++) { if (R[i] < r0 * 1.02) tight++; a[i] = Math.max(R[i], r0 * 1.02); tau0[i] = Math.acosh(a[i] / r0); len[i] = a[i] * (tau0[i] - Math.tanh(tau0[i])); }
+    M.tract = { a, tau0, len }; M.eased = 0; M.straight = tight / np;
+    M.fc = { w: C_SOUND / (TAU * a[0]), h: C_SOUND / (TAU * a[q4]), trueD: len[widest] };
+  }
+  if (FREE[state.curve]) {
+    const F = state.curve === 'rosse' ? rosseSolver(r0, t0) : jmlcSolver(r0);
+    let prim = F.fit(R), mix = null;
+    if (state.face !== 'none') {
+      // Rim shape: the lip ends as a circle, oval or rounded rectangle. The horn itself stays the superformula's: its wall is kept as a
+      // second set of numbers and holds until the last part of the wall, where it blends into the rim shape. "Blend" is that last part's share.
+      const big = Math.max(W, H) / 2, a = state.face === 'circle' || state.face === 'square' ? big : W / 2, b = state.face === 'circle' || state.face === 'square' ? big : H / 2;
+      const pw = state.face === 'circle' || state.face === 'oval' ? 2 : 4;              // 2 = ellipse, 4 = rounded rectangle (superellipse)
+      let ar = 0; x0 = y0 = 1e99; x1 = y1 = -1e99;
+      for (let i = 0; i < np; i++) {
+        R[i] = Math.pow(Math.pow(Math.abs(dx[i]) / a, pw) + Math.pow(Math.abs(dy[i]) / b, pw), -1 / pw);
+        x[i] = R[i] * dx[i]; y[i] = R[i] * dy[i];
+        if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i];
+      }
+      for (let i = 0, j = np - 1; i < np; j = i++) ar += x[j] * y[i] - x[i] * y[j];
+      M.x0 = x0; M.x1 = x1; M.y0 = y0; M.y1 = y1; M.area = Math.abs(ar) / 2;
+      mix = { set: prim, u0: 1 - Math.max(10, Math.min(90, state.fb)) / 100 }; prim = F.fit(R);
+      widest = 0; for (let i = 1; i < np; i++) if (R[i] > R[widest]) widest = i;
+    }
+    M.eased = 0; M.straight = prim.tight / np;
+    F.kind = state.curve; F.sets = [prim, mix ? mix.set : null]; F.mix = mix; F.uFront = 1; M.free = F;
+    if (prim.t2) M.t2 = prim.t2;
+    let zf = -1; for (let k = 0; k <= 240; k++) { const z = freeRZ(M, 0, k / 240)[1]; if (z > zf) { zf = z; F.uFront = k / 240; } }
+    const rimZ = freeRZ(M, 0, 1)[1];
+    if (state.curve === 'rosse') M.rosse = { Lr: F.Lr, rimBack: zf - rimZ };
+    else M.fc = { w: F.fcOf(prim, 0), h: F.fcOf(prim, q4), trueD: prim.front[widest], rimBack: zf - rimZ };
+    return M;
+  }
+  const fo = state.fb > 0 ? faceOutline(M) : null;
+  if (fo && fo.inner(0, 0) < 0) {
+    M.grow = new Float64Array(np); M.u0 = 1 - state.fb / 100;
+    for (let i = 0; i < np; i++) {
+      let lo = 0, hi = 4 * (fo.hw + fo.hh);
+      for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (fo.inner(mid * dx[i], mid * dy[i]) < 0) lo = mid; else hi = mid; }
+      M.grow[i] = lo / R[i] - 1;
+    }
+  }
+  return M;
+}
+// the mouth as built (after any blend into a face): bounds and area
+function mouthAsBuilt(M) {
+  const X = new Float64Array(M.np), Y = new Float64Array(M.np); section(M, 1, X, Y, 0);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, a = 0;
+  for (let i = 0, j = M.np - 1; i < M.np; j = i++) { a += X[j] * Y[i] - X[i] * Y[j]; if (X[i] < x0) x0 = X[i]; if (X[i] > x1) x1 = X[i]; if (Y[i] < y0) y0 = Y[i]; if (Y[i] > y1) y1 = Y[i]; }
+  return { x0, x1, y0, y1, area: Math.abs(a) / 2 };
+}
+// one cross-section at u (0 throat, 1 mouth)
+// the wall position u that sits z millimetres in front of the throat (on the way out, before any roll-back)
+function uAt(M, z) {
+  if (!M.free) return z / state.D;
+  let lo = 0, hi = M.free.uFront; for (let it = 0; it < 40; it++) { const mid = (lo + hi) / 2; if (freeRZ(M, 0, mid)[1] < z) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+function section(M, u, X, Y, off, Zo) {
+  if (M.free) {                                    // u runs along the wall, throat to rim; Zo (if given) gets each point's distance from the throat plane
+    const F = M.free, mix = F.mix; F.at(u);
+    let w = 1; if (mix) { const v = Math.max(0, (u - mix.u0) / (1 - mix.u0)); w = v * v * (3 - 2 * v); }      // share of the rim shape at this point of the wall: none until u0, all of it at the rim
+    for (let i = 0; i < M.np; i++) {
+      F.pt(i, 0); let r = F.r, z = F.z;
+      if (w < 1) { F.pt(i, 1); r = w * r + (1 - w) * F.r; z = w * z + (1 - w) * F.z; }
+      X[off + i] = r * M.dx[i]; Y[off + i] = r * M.dy[i]; if (Zo) Zo[off + i] = z;
+    }
+    return;
+  }
+  if (M.tract) {                                   // flat sections, like OS-SE: solve each direction's tractrix for the radius at this depth
+    const { a, tau0, len } = M.tract, wg = M.grow && u > M.u0 ? Math.pow((u - M.u0) / (1 - M.u0), 3) : 0;
+    for (let i = 0; i < M.np; i++) {
+      const c = (1 - u) * len[i] / a[i]; let lo = 0, hi = tau0[i];             // tau - tanh(tau) = c
+      for (let it = 0; it < 32; it++) { const mid = (lo + hi) / 2; if (mid - Math.tanh(mid) < c) lo = mid; else hi = mid; }
+      let r = a[i] / Math.cosh((lo + hi) / 2); if (wg) r *= 1 + wg * M.grow[i];
+      X[off + i] = r * M.dx[i]; Y[off + i] = r * M.dy[i]; if (Zo) Zo[off + i] = u * state.D;
+    }
+    return;
+  }
+  const { r0, L, k, q, n, base, lin } = M.wall, z = u * L, roll = (L / q) * (1 - Math.pow(1 - Math.pow(q * u, n), 1 / n)), flat = r0 * (1 - k);
+  if (Zo) for (let i = 0; i < M.np; i++) Zo[off + i] = z;
+  const w = M.grow && u > M.u0 ? Math.pow((u - M.u0) / (1 - M.u0), 3) : 0;      // morph weight, rate 3 as Ath's default
+  for (let i = 0; i < M.np; i++) {
+    let r = M.cone[i] ? r0 + (M.R[i] - r0) * u : Math.sqrt(base + lin * z + M.t2[i] * z * z) + flat + M.sI[i] * roll;
+    if (w) r *= 1 + w * M.grow[i];
+    X[off + i] = r * M.dx[i]; Y[off + i] = r * M.dy[i];
+  }
+}
+// optional flat face at the mouth: a rounded rectangle, square, circle or oval around the outline, centred on it.
+// With "Blend into face" on, the mouth itself becomes the same shape, one margin smaller, and the horn morphs into it.
+function faceOutline(M) {
+  if (state.face === 'none' || FREE[state.curve]) return null;      // a free-standing curve has no flat face at the mouth
+  const mg = state.fm, cx = (M.x0 + M.x1) / 2, cy = (M.y0 + M.y1) / 2, x = [], y = [];
+  let hw = (M.x1 - M.x0) / 2 + mg, hh = (M.y1 - M.y0) / 2 + mg, rc;
+  if (state.face === 'square') hw = hh = Math.max(hw, hh);
+  if (state.face === 'circle') {
+    let r = 0; for (let i = 0; i < M.np; i++) r = Math.max(r, Math.hypot(M.x[i] - cx, M.y[i] - cy));
+    hw = hh = rc = r + mg;
+    for (let k = 0; k < 120; k++) { x.push(cx + rc * Math.cos(TAU * k / 120)); y.push(cy + rc * Math.sin(TAU * k / 120)); }
+  } else if (state.face === 'oval') {       // the smallest ellipse in the mouth's own proportions that holds the whole outline, plus the margin
+    const a = (M.x1 - M.x0) / 2, b = (M.y1 - M.y0) / 2; let k1 = 1;
+    for (let i = 0; i < M.np; i++) k1 = Math.max(k1, Math.hypot((M.x[i] - cx) / a, (M.y[i] - cy) / b));
+    hw = a * k1 + mg; hh = b * k1 + mg; rc = Math.min(hw, hh);
+    for (let k = 0; k < 160; k++) { x.push(cx + hw * Math.cos(TAU * k / 160)); y.push(cy + hh * Math.sin(TAU * k / 160)); }
+  } else {
+    rc = state.fb > 0 ? Math.min(hw, hh, mg + Math.min(24, 0.32 * Math.min(hw - mg, hh - mg))) : Math.min(15, hw, hh);   // blended: corners concentric with the mouth's
+    [[1, -1, -90], [1, 1, 0], [-1, 1, 90], [-1, -1, 180]].forEach(([sx, sy, a0]) => { for (let k = 0; k <= 12; k++) { const a = (a0 + 90 * k / 12) * Math.PI / 180; x.push(cx + sx * (hw - rc) + rc * Math.cos(a)); y.push(cy + sy * (hh - rc) + rc * Math.sin(a)); } });
+  }
+  // distance outside an edge (negative inside); inset = how far the edge is pulled in
+  const dist = state.face === 'oval' ? (px, py, inset) => {     // ellipse: exact sign, first-order distance
+    const a = hw - inset, b = hh - inset, X = px - cx, Y = py - cy, k1 = Math.hypot(X / a, Y / b), k2 = Math.hypot(X / (a * a), Y / (b * b));
+    return k2 > 1e-12 ? k1 * (k1 - 1) / k2 : -Math.min(a, b);
+  } : (px, py, inset) => { const r = Math.max(0, rc - inset), qx = Math.abs(px - cx) - (hw - inset - r), qy = Math.abs(py - cy) - (hh - inset - r); return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+  return { cx, cy, hw, hh, rc, x, y, sdf: (px, py) => dist(px, py, 0), inner: (px, py) => dist(px, py, mg), d: 'M' + x.map((v, i) => v.toFixed(1) + ' ' + (-y[i]).toFixed(1)).join('L') + 'Z' };
+}
+// the outline that has to fit a print bed: the face if there is one, otherwise the mouth plus a wall each side
+function outsideOf(M) {
+  const fo = faceOutline(M);
+  if (fo) return { x: fo.x, y: fo.y, n: fo.x.length, step: 1, pad: 0, fo };
+  if (M.free) return { x: M.x, y: M.y, n: M.np, step: 1, pad: 2 * state.wall, fo: null };      // the rim is the widest part; allow the wall behind it
+  // no face: the real outside of the lip. The print thickens the wall in plan where it leans (up to wall / 0.35), so this is more than mouth + wall.
+  const np = M.np, A = new Float64Array(np), B = new Float64Array(np), X = new Float64Array(np), Y = new Float64Array(np), x = new Float64Array(np), y = new Float64Array(np);
+  const t = state.wall, dz = Math.max(1e-6, (state.D - FL.plate - FL.thick) / 72);                       // the same last step the print solid takes
+  section(M, 1 - dz / state.D, A, B, 0); section(M, 1, X, Y, 0);
+  for (let j = 0; j < np; j++) {
+    const jp = (j + 1) % np, jm = (j + np - 1) % np, ax = X[jp] - X[jm], ay = Y[jp] - Y[jm], bx = X[j] - A[j], by = Y[j] - B[j];
+    const nx = ay * dz, ny = -ax * dz, nz = ax * by - ay * bx, l2 = Math.hypot(nx, ny), L = Math.hypot(nx, ny, nz);
+    if (l2 < 1e-9) { const r = Math.hypot(X[j], Y[j]) || 1; x[j] = X[j] * (1 + t / r); y[j] = Y[j] * (1 + t / r); continue; }
+    const off = t / Math.max(l2 / L, 0.35); x[j] = X[j] + nx / l2 * off; y[j] = Y[j] + ny / l2 * off;
+  }
+  return { x, y, n: np, step: 1, pad: 0, fo: null };
+}
+// how far the outline sits inside its own convex hull, and where: the pinch that the horn sims say costs pattern control
+function pinch(M) {
+  const n = M.np, idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => M.x[a] - M.x[b] || M.y[a] - M.y[b]);
+  const cross = (o, a, b) => (M.x[a] - M.x[o]) * (M.y[b] - M.y[o]) - (M.y[a] - M.y[o]) * (M.x[b] - M.x[o]), lower = [], upper = [];
+  for (const i of idx) { while (lower.length > 1 && cross(lower[lower.length - 2], lower[lower.length - 1], i) <= 0) lower.pop(); lower.push(i); }
+  for (let j = n - 1; j >= 0; j--) { const i = idx[j]; while (upper.length > 1 && cross(upper[upper.length - 2], upper[upper.length - 1], i) <= 0) upper.pop(); upper.push(i); }
+  const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+  let worst = 0, at = 0;
+  for (let i = 0; i < n; i++) {
+    let far = M.R[i];
+    for (let h = 0; h < hull.length; h++) {   // where the ray through this point leaves the hull
+      const a = hull[h], b = hull[(h + 1) % hull.length], ex = M.x[b] - M.x[a], ey = M.y[b] - M.y[a], den = M.dx[i] * ey - M.dy[i] * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const tt = (M.x[a] * ey - M.y[a] * ex) / den, w = (M.x[a] * M.dy[i] - M.y[a] * M.dx[i]) / den;
+      if (tt > 0 && w >= -1e-9 && w <= 1 + 1e-9) far = Math.max(far, tt);
+    }
+    const d = 1 - M.R[i] / far; if (d > worst) { worst = d; at = Math.atan2(M.dy[i], M.dx[i]); }
+  }
+  const a = Math.abs(at) * 180 / Math.PI, where = a < 22.5 || a > 157.5 ? 'sides' : a > 67.5 && a < 112.5 ? 'top and bottom' : 'diagonals';
+  return { depth: worst, where };
+}
+// colour along the horn: u = 0 at the throat, 1 at the mouth
+const hex = v => { v = v.trim().replace('#', ''); if (v.length === 3) v = v.replace(/./g, '$&$&'); const n = parseInt(v, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const mix = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+function gradAt(u) {
+  const st = state.stops, t = clamp(state.flip ? 1 - u : u, 0, 1) * (st.length - 1), i = Math.min(st.length - 2, Math.floor(t));
+  return mix(hex(st[i]), hex(st[i + 1]), t - i);
+}
+const ringWeight = (i, N) => i === N - 1 ? 3 : i === 0 ? 2 : i % 5 === 0 ? 1 : 0;
+
+/* ---------- fig. 1: contour map ---------- */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const topo = $('topo'), gC = $('contour-lines'), gD = $('dims');
+const RING_CLASS = ['c', 'c fifth', 'c throat', 'c lip'];
+function contourPaths(M, N) {
+  const X = new Float64Array(M.np), Y = new Float64Array(M.np), out = [];
+  for (let i = 0; i < N; i++) {
+    section(M, i / (N - 1), X, Y, 0);
+    let d = 'M';
+    for (let j = 0; j < M.np; j++) d += X[j].toFixed(1) + ' ' + (-Y[j]).toFixed(1) + (j < M.np - 1 ? 'L' : 'Z');
+    out.push(d);
+  }
+  return out;
+}
+function frame(M) {
+  const fo = faceOutline(M), half = Math.max(Math.max(state.W, state.H) / 2 * 1.36, fo ? Math.max(fo.hw, fo.hh) * 1.3 : 0);
+  return { half, cx: (M.x0 + M.x1) / 2, cy: -(M.y0 + M.y1) / 2, fs: half * 0.05, fo };
+}
+function dimMarkup(M, F) {
+  const fs = F.fs, tk = fs * 0.35, yb = (F.fo ? F.fo.hh - F.fo.cy : -M.y0) + F.half * 0.1, xl = (F.fo ? F.fo.cx - F.fo.hw : M.x0) - F.half * 0.1, n = v => v.toFixed(1);
+  return `<line x1="${n(M.x0)}" y1="${n(yb)}" x2="${n(M.x1)}" y2="${n(yb)}"/>` +
+    `<line x1="${n(M.x0)}" y1="${n(yb - tk)}" x2="${n(M.x0)}" y2="${n(yb + tk)}"/><line x1="${n(M.x1)}" y1="${n(yb - tk)}" x2="${n(M.x1)}" y2="${n(yb + tk)}"/>` +
+    `<text x="${n(F.cx)}" y="${n(yb + fs * 1.35)}" font-size="${n(fs)}" text-anchor="middle">${state.W} mm</text>` +
+    `<line x1="${n(xl)}" y1="${n(-M.y1)}" x2="${n(xl)}" y2="${n(-M.y0)}"/>` +
+    `<line x1="${n(xl - tk)}" y1="${n(-M.y1)}" x2="${n(xl + tk)}" y2="${n(-M.y1)}"/><line x1="${n(xl - tk)}" y1="${n(-M.y0)}" x2="${n(xl + tk)}" y2="${n(-M.y0)}"/>` +
+    `<text font-size="${n(fs)}" text-anchor="middle" transform="translate(${n(xl - fs * 0.6)} ${n(F.cy)}) rotate(-90)">${state.H} mm</text>` +
+    `<line x1="${n(-tk)}" y1="0" x2="${n(tk)}" y2="0"/><line x1="0" y1="${n(-tk)}" x2="0" y2="${n(tk)}"/>`;
+}
+function applyTopoView() {
+  const [x, y, w, h] = topoBase, vw = w / topoView.zoom, vh = h / topoView.zoom;
+  topo.setAttribute('viewBox', [x + (w - vw) / 2 - topoView.ox, y + (h - vh) / 2 - topoView.oy, vw, vh].map(v => v.toFixed(2)).join(' '));
+}
+function drawTopo(M) {
+  const N = state.contours, ds = contourPaths(M, N);
+  while (gC.childElementCount > N) gC.lastElementChild.remove();
+  while (gC.childElementCount < N) { const p = document.createElementNS(SVGNS, 'path'); p.style.setProperty('--i', gC.childElementCount); gC.appendChild(p); }
+  // mouth first, throat last, so filled bands stack like a tinted map
+  const grad = state.colorMode === 'grad', fill = grad && state.colorOn === 'fill';
+  for (let c = 0; c < N; c++) {
+    const i = N - 1 - c, p = gC.children[c], col = grad ? gradAt(i / (N - 1)) : null;
+    p.setAttribute('d', ds[i]); p.setAttribute('class', RING_CLASS[ringWeight(i, N)]); p.style.setProperty('--i', i);
+    p.style.stroke = col ? css(fill ? mix(col, theme.ink, 0.6) : col) : '';
+    p.style.fill = fill ? (i === 0 ? 'var(--paper)' : css(col)) : '';
+    p.style.opacity = fill ? '1' : '';
+  }
+  const F = frame(M);
+  topoBase = [F.cx - F.half, F.cy - F.half, F.half * 2, F.half * 2]; applyTopoView();
+  gD.innerHTML = dimMarkup(M, F);
+  $('face-line').setAttribute('d', F.fo ? F.fo.d : '');
+  $('interval').textContent = FREE[state.curve] ? N + ' contours along the wall' : 'Contour every ' + (state.D / (N - 1)).toFixed(1) + ' mm';
+}
+
+/* ---------- fig. 2: the horn, drawn back to front ---------- */
+const cv = $('solid'), ctx = cv.getContext('2d');
+const view3d = { zoom: 1, ox: 0, oy: 0 }, topoView = { zoom: 1, ox: 0, oy: 0 };
+let topoBase = [-160, -160, 320, 320], fullFig = null;
+let mesh = null, pal = [], lineCol = ['#000', '#000'], theme = { paper: [246, 241, 230], ink: [31, 42, 68], shade: [31, 42, 68] }, bandFill = null, ringLine = null;
+const LINE_W = [0.55, 1.0, 1.25, 1.9];
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const paper = hex(cs.getPropertyValue('--paper')), ink = hex(cs.getPropertyValue('--ink')), shade = hex(cs.getPropertyValue('--shade'));
+  pal = []; for (let i = 0; i < 64; i++) pal.push(css(mix(paper, shade, i / 63 * 0.72)));
+  lineCol = [css(mix(paper, ink, 0.8)), css(ink)];
+  theme = { paper, ink, shade };
+}
+function buildColors() {
+  const N = state.contours, grad = state.colorMode === 'grad', fill = grad && state.colorOn === 'fill';
+  bandFill = ringLine = null;
+  if (!grad) return;
+  ringLine = [];
+  for (let i = 0; i < N; i++) { const c = gradAt(i / (N - 1)); ringLine.push(css(fill ? mix(c, theme.ink, 0.6) : c)); }
+  if (!fill) return;
+  bandFill = [];
+  for (let i = 0; i < N - 1; i++) { const base = gradAt((i + 0.5) / (N - 1)), row = []; for (let l = 0; l < 24; l++) row.push(css(mix(base, theme.shade, l / 23 * 0.62))); bandFill.push(row); }
+}
+function buildMesh() {
+  const NC = state.contours, np = npFor(132), M = mouthShape(np), fo = faceOutline(M), N = NC + (fo ? 1 : 0);
+  const X = new Float64Array(N * np), Y = new Float64Array(N * np), Z = new Float64Array(N * np);
+  let R = 0;
+  for (let i = 0; i < N; i++) {
+    const u = Math.min(1, i / (NC - 1));
+    if (i < NC) section(M, u, X, Y, i * np, Z);
+    else for (let j = 0; j < np; j++) {      // walk each direction out from the lip to the face edge
+      let lo = M.R[j], hi = M.R[j] + 2 * (fo.hw + fo.hh);
+      for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2; if (fo.sdf(mid * M.dx[j], mid * M.dy[j]) < 0) lo = mid; else hi = mid; }
+      X[i * np + j] = lo * M.dx[j]; Y[i * np + j] = lo * M.dy[j];
+    }
+    for (let j = 0; j < np; j++) { const k = i * np + j, z = (i < NC ? Z[k] : state.D) - state.D / 2; Z[k] = z; const r = X[k] * X[k] + Y[k] * Y[k] + z * z; if (r > R) R = r; }
+  }
+  const nq = (N - 1) * np;
+  mesh = { N, NC, np, X, Y, Z, R: Math.sqrt(R), nq, vx: new Float64Array(N * np), vy: new Float64Array(N * np), vz: new Float64Array(N * np),
+    px: new Float64Array(N * np), py: new Float64Array(N * np), depth: new Float64Array(nq), order: new Uint32Array(nq) };
+}
+function sizeCanvas() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+  if (w && h && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+  return dpr;
+}
+function draw3d() {
+  if (!mesh) return;
+  const dpr = sizeCanvas(), w = cv.width / dpr, h = cv.height / dpr;
+  if (!w || !h) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const { N, NC, np, X, Y, Z, vx, vy, vz, px, py, depth, order, nq } = mesh, rw = i => i >= NC ? 2 : ringWeight(i, NC);
+  const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw), cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  const cam = mesh.R * 3.6, sc = 0.45 * Math.min(w, h) / mesh.R * view3d.zoom, ox = w / 2 + view3d.ox, oy = h / 2 + view3d.oy;
+  for (let k = 0; k < N * np; k++) {
+    const x1 = X[k] * cy + Z[k] * sy, z1 = -X[k] * sy + Z[k] * cy;
+    const y2 = Y[k] * cp - z1 * sp, z2 = Y[k] * sp + z1 * cp, pr = cam / (cam - z2);
+    vx[k] = x1; vy[k] = y2; vz[k] = z2; px[k] = ox + x1 * sc * pr; py[k] = oy - y2 * sc * pr;
+  }
+  for (let i = 0, q = 0; i < N - 1; i++) for (let j = 0; j < np; j++, q++) {
+    const a = i * np + j, b = i * np + (j + 1) % np;
+    depth[q] = vz[a] + vz[b] + vz[a + np] + vz[b + np]; order[q] = q;
+  }
+  order.sort((p, q) => depth[p] - depth[q]);
+  const Lx = -0.42, Ly = 0.58, Lz = 0.7;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let o = 0; o < nq; o++) {
+    const q = order[o], i = (q / np) | 0, j = q - i * np;
+    const a = i * np + j, b = i * np + (j + 1) % np, c = b + np, d = a + np;
+    // outward normal in view space, then which side faces the eye
+    const e1x = vx[b] - vx[a], e1y = vy[b] - vy[a], e1z = vz[b] - vz[a], e2x = vx[d] - vx[a], e2y = vy[d] - vy[a], e2z = vz[d] - vz[a];
+    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const len = Math.hypot(nx, ny, nz) || 1; nx /= len; ny /= len; nz /= len;
+    const outside = nx * -vx[a] + ny * -vy[a] + nz * (cam - vz[a]) > 0;
+    if (!outside) { nx = -nx; ny = -ny; nz = -nz; }
+    const lam = Math.max(0, nx * Lx + ny * Ly + nz * Lz), u = Math.min(1, (i + 0.5) / (NC - 1));
+    const dark = outside ? 0.05 + 0.3 * (1 - lam) : 0.1 + 0.2 * (1 - lam) + 0.34 * Math.pow(1 - u, 1.5);
+    const lvl = Math.min(1, dark / 0.72), col = bandFill ? bandFill[Math.min(i, NC - 2)][Math.round(lvl * 23)] : pal[Math.round(lvl * 63)];
+    ctx.beginPath(); ctx.moveTo(px[a], py[a]); ctx.lineTo(px[b], py[b]); ctx.lineTo(px[c], py[c]); ctx.lineTo(px[d], py[d]); ctx.closePath();
+    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.fill(); ctx.stroke();
+    const w0 = rw(i), w1 = rw(i + 1);
+    ctx.beginPath(); ctx.moveTo(px[a], py[a]); ctx.lineTo(px[b], py[b]);
+    ctx.strokeStyle = ringLine ? ringLine[Math.min(i, NC - 1)] : lineCol[w0 ? 1 : 0]; ctx.lineWidth = LINE_W[w0]; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px[d], py[d]); ctx.lineTo(px[c], py[c]);
+    ctx.strokeStyle = ringLine ? ringLine[Math.min(i + 1, NC - 1)] : lineCol[w1 ? 1 : 0]; ctx.lineWidth = LINE_W[w1]; ctx.stroke();
+  }
+}
+
+/* ---------- readouts and caption ---------- */
+const SUB = { n1: 'n\u2081', n2: 'n\u2082', n3: 'n\u2083' };
+function settingsLine() {
+  const s = state;
+  return `m ${s.m} \u00b7 ${SUB.n1} ${s.n1.toFixed(2)} \u00b7 ${SUB.n2} ${s.n2.toFixed(2)} \u00b7 ${SUB.n3} ${s.n3.toFixed(2)} \u00b7 ${s.W} \u00d7 ${s.H} \u00d7 ${s.D} mm`;
+}
+function readouts(M) {
+  const rt = state.throat / 2, at = Math.PI * rt * rt;
+  const built = mouthAsBuilt(M);
+  $('r-area').textContent = (built.area / 100).toFixed(0) + ' cm\u00b2';
+  $('r-exp').textContent = (built.area / at).toFixed(1) + ' \u00d7';
+  $('r-built').textContent = (built.x1 - built.x0).toFixed(0) + ' \u00d7 ' + (built.y1 - built.y0).toFixed(0) + ' mm' + (M.grow || (M.free && M.free.mix) ? ', blended' : '');
+  const mixR = M.rosse && M.free.mix, inc = i => 2 * Math.atan(Math.sqrt(M.t2[i])) * 180 / Math.PI * (mixR ? 1 - mixR.u0 : 1) + (mixR ? 2 * Math.atan(Math.sqrt(mixR.set.t2[i])) * 180 / Math.PI * mixR.u0 : 0), covH = inc(0), covV = inc(Math.round(M.np / 4) % M.np), ridge = covH * state.D / (M.R[0] + M.R[Math.round(M.np / 2) % M.np]);
+  $('r-cov').textContent = M.fc ? 'No set angle: the wall is all curve' : covH.toFixed(0) + '\u00b0 \u00d7 ' + covV.toFixed(0) + '\u00b0';
+  $('r-ridge').textContent = M.rosse ? 'Not tested on R-OSSE' : M.fc ? 'Not for this curve' : covH < 5 ? 'No straight wall left' : ridge.toFixed(0) + (ridge < 30 && covH >= 70 ? ', a dish: add depth' : ridge >= 34 && ridge <= 50 ? ', on target' : '');
+  const khz = v => (343 / v).toFixed(1);
+  $('r-ctl').textContent = khz(state.W) + ' / ' + khz(state.H) + ' kHz';
+  const pn = pinch(M), edge = pn.where !== 'diagonals';
+  $('r-pinch').textContent = pn.depth < 0.02 ? 'None' : pn.depth.toFixed(2) + ', ' + pn.where + ': ' +
+    (edge ? (pn.depth < 0.12 ? 'nearly free' : pn.depth < 0.35 ? 'some loss' : 'costs control') : (pn.depth <= 0.12 ? 'almost free' : 'untested depth'));
+  const hz = v => v >= 1000 ? (v / 1000).toFixed(2) + ' kHz' : v.toFixed(0) + ' Hz';
+  $('r-osse').textContent = M.fc ? CURVE_NAME[state.curve] + ': cutoff ' + (Math.abs(M.fc.w - M.fc.h) < 1 ? hz(M.fc.w) : hz(M.fc.w) + ' across, ' + hz(M.fc.h) + ' up') + '. True depth ' + M.fc.trueD.toFixed(0) + ' mm' + (Math.abs(state.D - M.fc.trueD) < 1.5 ? ', as set' : ', set to ' + state.D + ' (' + (state.D / M.fc.trueD).toFixed(2) + ' \u00d7)') + (M.fc.rimBack > 0.5 ? '; rim ' + M.fc.rimBack.toFixed(0) + ' mm behind the front' : '') + (M.straight > 0.005 ? '; ' + Math.round(M.straight * 100) + '% too tight' : '') :
+    M.rosse ? 'R-OSSE, wall ' + M.rosse.Lr.toFixed(0) + ' mm long, rim ' + M.rosse.rimBack.toFixed(0) + ' mm behind the front' + (M.straight > 0.005 ? '; ' + Math.round(M.straight * 100) + '% too tight, ends short' : '') : M.straight > 0.005 ? Math.round(M.straight * 100) + '% straight: mouth too tight' : M.eased > 0.005 ? 'Roll eased on ' + Math.round(M.eased * 100) + '%' : 'Full curve all round';
+  const o = outsideOf(M), od = state.D + FL.extra, ext = a => Math.max(...a) - Math.min(...a) + o.pad;
+  $('r-out').textContent = `${ext(o.x).toFixed(0)} \u00d7 ${ext(o.y).toFixed(0)} \u00d7 ${od.toFixed(0)} mm`;
+  $('r-face').textContent = M.free ? (state.face === 'none' ? 'Rim follows the superformula' : 'Rim: ' + ({ circle: 'circle', oval: 'oval', square: 'rounded square', rect: 'rounded rectangle' })[state.face]) : o.fo ? (state.face === 'circle' ? 'Circle, ' + (o.fo.rc * 2).toFixed(0) + ' mm across' : (state.face === 'square' ? 'Square, ' : state.face === 'oval' ? 'Oval, ' : 'Rectangle, ') + (o.fo.hw * 2).toFixed(0) + ' \u00d7 ' + (o.fo.hh * 2).toFixed(0) + ' mm') : 'None';
+  const inPieces = (txt, bed) => { if (/^(Fits|Depth)/.test(txt) || M.free) return txt; const pl = splitPlan(M, bed); return txt.replace(', even turned', '') + (pl.ok ? ' whole: ' + pl.count + ' pieces fit' : ' whole'); };
+  $('r-bed').textContent = inPieces(bedFit(M, 256, 256, 256), BEDS['256']);
+  $('r-bed2').textContent = inPieces(bedFit(M, 340, 320, 340), BEDS['340']);
+  const sp = state.split === 'off' ? null : splitPlan(M, BEDS[state.split]);
+  $('r-pieces').textContent = M.free ? CURVE_NAME[state.curve] + ' print is not built yet' : !sp ? 'One solid, whatever its size' : !sp.ok ? (sp.why === 'depth' ? 'Too deep for that bed' : 'Too big even in sixteen') :
+    sp.count === 1 ? 'Fits whole: one piece' : `${sp.count} pieces (${sp.cols} across \u00d7 ${sp.rows} up), largest ${Math.ceil(sp.big[0])} \u00d7 ${Math.ceil(sp.big[1])} mm`;
+  $('cuts').innerHTML = sp && sp.ok && sp.count > 1 && !M.free ? sp.cx.map(c => `<line x1="${c.toFixed(1)}" x2="${c.toFixed(1)}" y1="${(-sp.box[3]).toFixed(1)}" y2="${(-sp.box[2]).toFixed(1)}"/>`).join('') +
+    sp.cy.map(c => `<line y1="${(-c).toFixed(1)}" y2="${(-c).toFixed(1)}" x1="${sp.box[0].toFixed(1)}" x2="${sp.box[1].toFixed(1)}"/>`).join('') : '';
+  const fit = flangeFit();
+  $('r-neck').textContent = neckR() * 2 + ' mm round';
+  $('r-fit').textContent = fit.ok ? 'Fits' : 'Does not fit';
+  $('fit-note').textContent = M.free ? CURVE_NAME[state.curve] + ': the views, the numbers and the settings code work. Its print solid and its Boundary Lab mesh are not built yet, because a rolled-back lip with no baffle needs its own back surface.' : fit.ok ? FIT_NOTE : fit.msg + ' Add depth, lower the throat angle or pick a bigger throat.';
+  $('plate-line').textContent = settingsLine();
+  document.querySelectorAll('.fig-line').forEach(el => el.textContent = `${state.W} \u00d7 ${state.H} \u00d7 ${state.D} mm`);
+}
+
+// does the print fit a bed (bx by by, bz tall), mouth down? Tries the outline as drawn, then turned on the bed.
+function bedFit(M, bx, by, bz) {
+  const o = outsideOf(M), w2 = o.pad, od = state.D + FL.extra;
+  if (od > bz) return `Depth is ${Math.ceil(od - bz - 1e-6)} mm over`;
+  let best = -Infinity, at = 0, asDrawn = 0;
+  for (let deg = 0; deg < 180; deg++) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < o.n; i += o.step) { const x = o.x[i] * c - o.y[i] * s, y = o.x[i] * s + o.y[i] * c; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const margin = Math.min(bx - (x1 - x0 + w2), by - (y1 - y0 + w2));
+    if (deg === 0) asDrawn = margin;
+    if (margin > best + 1e-6) { best = margin; at = deg; }
+  }
+  if (asDrawn >= -1e-6) return `Fits, ${Math.floor(Math.min(asDrawn, bz - od) + 1e-6)} mm spare`;
+  if (best >= -1e-6) return `Fits turned ${at}\u00b0, ${Math.floor(Math.min(best, bz - od) + 1e-6)} mm spare`;
+  return `${Math.ceil(-best - 1e-6)} mm too big, even turned`;
+}
+
+/* ---------- controls ---------- */
+const nameInput = $('plate-name');
+function syncControls(skip) {
+  for (const k in CTL) {
+    const r = $(k), n = $(k + '-n'), c = CTL[k], v = state[k];
+    if (!c.log) { r.max = maxFor(k); n.max = maxFor(k); }
+    const pos = c.log ? fromLog(v) : v, lo = +r.min, hi = +r.max;
+    if (r !== skip) r.value = pos;
+    if (n !== skip) n.value = v.toFixed(c.dp);
+    r.style.setProperty('--p', ((clamp(pos, lo, hi) - lo) / (hi - lo) * 100).toFixed(1) + '%');
+  }
+  $('link').checked = state.link;
+  $('n3').disabled = $('n3-n').disabled = state.link;
+  $('n3-row').classList.toggle('off', state.link);
+  for (const el of document.querySelectorAll('input[name=throat]')) el.checked = +el.value === state.throat;
+  for (const el of document.querySelectorAll('input[name=curve]')) el.checked = el.value === state.curve;
+  document.documentElement.dataset.curve = state.curve;
+  document.documentElement.toggleAttribute('data-free', !!FREE[state.curve]); document.documentElement.toggleAttribute('data-fc', state.curve === 'tractrix' || state.curve === 'jmlc');
+  $('curve-note').textContent = CURVE_NAME[state.curve] + ' wall' + (state.curve === 'osse' || state.curve === 'rosse' ? ', as in Ath' : '');
+  if (nameInput !== skip) nameInput.value = state.name;
+  document.querySelectorAll('#presets [data-preset]').forEach(b => b.setAttribute('aria-pressed', String(same(PRESETS[+b.dataset.preset].s))));
+  showSpeed();
+  const grad = state.colorMode === 'grad';
+  $('grad-tools').hidden = !grad;
+  document.querySelectorAll('#palettes [data-pal]').forEach(b => {
+    const k = b.dataset.pal, on = k === 'ink' ? !grad : grad && PALETTES[k].join() === state.stops.join().toLowerCase();
+    b.setAttribute('aria-pressed', String(on));
+  });
+  for (let i = 0; i < 6; i++) { const el = $('c' + i), v = state.stops[i]; el.hidden = !v; if (v && el !== skip && el.value !== v.toLowerCase()) el.value = v; }
+  $('stop-less').disabled = state.stops.length <= 2; $('stop-more').disabled = state.stops.length >= 6;
+  $('on-lines').checked = state.colorOn !== 'fill'; $('on-fill').checked = state.colorOn === 'fill';
+  $('flip').checked = state.flip;
+  $('blab-fine').checked = state.blabFine;
+  for (const el of document.querySelectorAll('input[name=bed]')) el.checked = el.value === state.bed;
+  for (const el of document.querySelectorAll('input[name=split]')) el.checked = el.value === state.split;
+  for (const el of document.querySelectorAll('input[name=face]')) el.checked = el.value === state.face;
+  { const ro = !!FREE[state.curve];
+    for (const k of ['fm', 'ft', 'fb']) { const off = state.face === 'none' || (ro && k !== 'fb'); $(k).disabled = $(k + '-n').disabled = off; $(k + '-row').classList.toggle('off', off); }
+    $('face-title').textContent = ro ? 'Rim shape' : 'Mouth face'; $('face-hint').textContent = ro ? 'what the rolled lip ends as' : 'flat plate to mount on a panel';
+    $('fb-title').textContent = ro ? 'Blend into rim shape' : 'Blend into face'; $('fb-lo').textContent = ro ? 'only the lip changes' : 'cut-out in a flat plate'; $('fb-hi').textContent = ro ? 'most of the horn blends' : 'most of the horn blends'; }
+  Array.from($('kept').children).forEach((p, i) => p.firstChild.setAttribute('aria-pressed', String(!!kept[i] && same(kept[i].s))));
+}
+let raf = 0;
+function schedule() { if (!raf) raf = requestAnimationFrame(render); }
+function render() {
+  raf = 0;
+  const M = mouthShape(npFor(480));
+  drawTopo(M); buildMesh(); buildColors(); draw3d(); readouts(M);
+}
+function changed(skip) {
+  if (!state.named) state.name = autoName();
+  syncControls(skip); schedule(); persist();
+}
+// print-bed lock: the outside of the print (mouth plus two walls, depth plus the neck allowance) has to fit the chosen bed, either way round
+const BEDS = { '256': [256, 256, 256], '340': [340, 320, 340] };
+function bedRoom() {
+  const b = BEDS[state.bed]; if (!b) return null;
+  const w2 = 2 * (state.face === 'none' ? state.wall : state.fm), big = Math.floor(Math.max(b[0], b[1]) - w2), small = Math.floor(Math.min(b[0], b[1]) - w2);
+  return { big: state.face === 'square' || state.face === 'circle' ? small : big, small, deep: Math.floor(b[2] - FL.extra), bed: b };
+}
+function maxFor(k) {
+  const c = CTL[k], room = bedRoom();
+  if (!room || !(k === 'W' || k === 'H' || k === 'D')) return c.max;
+  if (k === 'D') return Math.min(c.max, room.deep);
+  const other = state[k === 'W' ? 'H' : 'W'];
+  if (state.face === 'circle') return Math.max(c.min, Math.min(c.max, Math.floor(Math.sqrt(Math.max(0, room.small * room.small - other * other)))));   // the corners of the outline must stay inside the disc
+  return Math.min(c.max, other > room.small ? room.small : room.big);   // only one side may use the long way of the bed
+}
+// shrink the whole horn in proportion until its real outside fits the locked bed; true if it had to
+function bedScale(room) {
+  const o = outsideOf(mouthShape(npFor(480))), w = Math.max(...o.x) - Math.min(...o.x) + o.pad, h = Math.max(...o.y) - Math.min(...o.y) + o.pad;
+  return Math.min(1, Math.max(room.bed[0], room.bed[1]) / Math.max(w, h), Math.min(room.bed[0], room.bed[1]) / Math.min(w, h), room.deep / state.D);
+}
+function fitToBed() {
+  const room = bedRoom(); if (!room) return false;
+  let did = false;
+  for (let pass = 0; pass < 24; pass++) {
+    const f = bedScale(room);
+    if (f >= 1) break;
+    did = true;
+    state.W = Math.max(CTL.W.min, Math.floor(state.W * f * 0.999)); state.H = Math.max(CTL.H.min, Math.floor(state.H * f * 0.999)); state.D = Math.max(CTL.D.min, Math.floor(state.D * f));
+    if (state.W === CTL.W.min && state.H === CTL.H.min) break;
+  }
+  return did;
+}
+function setVal(k, v, skip) {
+  const c = CTL[k];
+  if (!isFinite(v)) v = state[k];
+  state[k] = round(clamp(v, c.min, maxFor(k)), c.dp);
+  const room = k === 'W' || k === 'H' ? bedRoom() : null;
+  if (room && bedScale(room) < 1) {          // the real outside (a leaning lip, an oval face) is wider than the simple limit allows for: back this one side off until it fits
+    let lo = c.min, hi = state[k];
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); state[k] = mid; if (bedScale(room) < 1) hi = mid; else lo = mid; }
+    state[k] = lo;
+    if (bedScale(room) < 1) fitToBed();
+  }
+  if (state.link && k === 'n2') state.n3 = state.n2;
+  if ((k === 'wall' || k === 'fm') && fitToBed()) say('Shrunk to keep fitting the ' + state.bed + ' bed.');
+  changed(skip);
+}
+function load(s, name) {
+  Object.assign(state, { curve: 'osse' }, s, { named: false });
+  state.link = Math.abs(state.n2 - state.n3) < 1e-6;
+  const shrunk = fitToBed();
+  state.name = shrunk ? autoName() : name || autoName();
+  if (shrunk) say('Scaled down to fit the ' + state.bed + ' bed.');
+  changed();
+}
+let lastPointer = '', justFocused = null;
+addEventListener('pointerdown', e => { lastPointer = e.pointerType; }, true);
+addEventListener('keydown', e => { if (e.key === 'Tab') lastPointer = 'key'; }, true);
+for (const k in CTL) {
+  const r = $(k), n = $(k + '-n'), c = CTL[k];
+  r.addEventListener('input', () => setVal(k, c.log ? toLog(+r.value) : +r.value, r));
+  n.addEventListener('change', () => setVal(k, parseFloat(n.value)));
+  // apply a typed number as soon as it is a usable value, without rewriting the field under the cursor
+  n.addEventListener('input', () => { const v = parseFloat(n.value); if (isFinite(v) && v >= c.min && v <= maxFor(k)) setVal(k, v, n); });
+  // tap a number and just type: on touch the field empties (old value stays as a ghost), with a mouse or keyboard it selects all
+  n.setAttribute('inputmode', c.dp ? 'decimal' : 'numeric'); n.setAttribute('enterkeyhint', 'done');
+  n.addEventListener('focus', () => {
+    if (lastPointer === 'touch') { n.placeholder = n.value; n.value = ''; }
+    else { justFocused = n; requestAnimationFrame(() => n.select()); }
+  });
+  n.addEventListener('mouseup', e => { if (justFocused === n) { e.preventDefault(); justFocused = null; } });
+  n.addEventListener('blur', () => { if (n.value === '') n.value = state[k].toFixed(c.dp); n.placeholder = ''; justFocused = null; });
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') n.blur(); });
+}
+$('link').addEventListener('change', e => { state.link = e.target.checked; if (state.link) state.n3 = state.n2; changed(); });
+document.querySelectorAll('input[name=throat]').forEach(el => el.addEventListener('change', () => { state.throat = +el.value; changed(); }));
+document.querySelectorAll('input[name=curve]').forEach(el => el.addEventListener('change', () => {
+  state.curve = el.value; state.named = false;
+  let note = '';
+  if (state.curve === 'tractrix' || state.curve === 'jmlc') {            // these have one true depth for a mouth size: start there
+    const M = mouthShape(npFor(96)), want = Math.round(M.fc.trueD); state.D = clamp(want, CTL.D.min, CTL.D.max);
+    note = want > CTL.D.max ? 'True depth is ' + want + ' mm, past the ' + CTL.D.max + ' mm limit; depth set to ' + CTL.D.max + '.' : 'Depth set to the true depth, ' + state.D + ' mm.';
+  }
+  if (fitToBed()) note = 'Scaled down to fit the ' + state.bed + ' bed.';
+  changed(); if (note) say(note);
+}));
+$('true-depth').addEventListener('click', () => {
+  const M = mouthShape(npFor(96)); if (!M.fc) return;
+  const want = Math.round(M.fc.trueD); state.D = clamp(want, CTL.D.min, CTL.D.max); state.named = false;
+  const shrunk = fitToBed(); changed();
+  say(want > CTL.D.max ? 'The true depth is ' + want + ' mm, past the ' + CTL.D.max + ' mm limit: make the mouth smaller.' : shrunk ? 'Scaled down to fit the ' + state.bed + ' bed.' : 'Depth set to ' + state.D + ' mm.');
+});
+nameInput.addEventListener('input', () => { state.name = nameInput.value; state.named = nameInput.value.trim() !== ''; persist(); });
+nameInput.addEventListener('change', () => { if (!nameInput.value.trim()) { state.named = false; state.name = autoName(); nameInput.value = state.name; } });
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') nameInput.blur(); });
+$('presets').addEventListener('click', e => { const b = e.target.closest('[data-preset]'); if (b) { const p = PRESETS[+b.dataset.preset]; load(p.s.curve ? p.s : Object.assign({ curve: state.curve }, p.s), p.name); } });
+function randomShape() {
+  const lr = (a, b) => Math.exp(Math.log(a) + Math.random() * (Math.log(b) - Math.log(a)));
+  let pick;
+  for (let t = 0; t < 40; t++) {
+    const n2 = round(lr(0.6, 9), 2);
+    pick = { m: 2 + Math.floor(Math.random() * 8), n1: round(lr(0.5, 6), 2), n2, n3: state.link ? n2 : round(lr(0.6, 9), 2) };
+    // skip needle shapes: compare the longest and shortest radius
+    let lo = 1e99, hi = 0;
+    for (let i = 0; i < 360; i++) { const a = pick.m * (TAU * i / 360) / 4, r = Math.pow(Math.pow(Math.abs(Math.cos(a)), pick.n2) + Math.pow(Math.abs(Math.sin(a)), pick.n3), -1 / pick.n1); lo = Math.min(lo, r); hi = Math.max(hi, r); }
+    if (hi / lo > 1.25 && hi / lo < 4.5) break;
+  }
+  // mouth size, depth, throat and the wall curve stay put; only the outline is rolled
+  Object.assign(state, pick, { named: false });
+}
+// roll until the wall curve fits all the way round and the flange still fits; settle for the last try if none does
+function rollUntilGood(gen) {
+  for (let t = 0; t < 60; t++) {
+    Object.assign(state, gen());
+    const M = mouthShape(npFor(96));
+    if (M.straight === 0 && M.eased < 0.02 && flangeFit().ok) return;
+  }
+}
+// with a bed locked, sizes that print on it in one piece; otherwise anything up to a mid-size horn
+function randomSize() {
+  const room = bedRoom() || { big: 420, small: 420, deep: 320 };
+  rollUntilGood(() => {
+    const W = Math.round(130 + Math.random() * (room.big - 130)), top = W > room.small ? room.small : room.big;
+    const H = Math.round(Math.min(top, Math.max(90, W * (0.5 + Math.random() * 0.6))));
+    return { W, H, D: Math.round(Math.min(room.deep, Math.max(60, Math.max(W, H) * (0.4 + Math.random() * 0.45)))) };
+  });
+  fitToBed();
+  state.named = false;
+}
+function randomProfile() {
+  if (state.curve === 'tractrix') { say('A tractrix has no profile numbers: the mouth size and depth are the whole shape.'); return; }
+  if (state.curve === 'jmlc') { rollUntilGood(() => ({ jt: round(0.5 + Math.random() * 0.5, 2), jr: 5 * Math.round(20 + Math.random() * 15) })); state.named = false; return; }
+  if (state.curve === 'rosse') { rollUntilGood(() => ({ ta: round(3 + Math.random() * 9, 1), rk: round(0.8 + Math.random() * 1.4, 2), rq: round(2.6 + Math.random() * 2, 1), rm: round(0.7 + Math.random() * 0.2, 2), rr: round(0.2 + Math.random() * 0.4, 2), rb: round(0.1 + Math.random() * 0.4, 2) })); state.named = false; return; }
+  rollUntilGood(() => ({ ta: round(3 + Math.random() * 10, 1), osk: round(1.5 + Math.random() * 4.5, 1), ts: round(Math.random() * 0.5, 2), tn: round(2.5 + Math.random() * 4.5, 1) }));
+  state.named = false;
+}
+document.querySelectorAll('input[name=face]').forEach(el => el.addEventListener('change', () => {
+  state.face = el.value;
+  if (fitToBed()) say('Scaled down to fit the ' + state.bed + ' bed.');
+  changed();
+}));
+document.querySelectorAll('input[name=split]').forEach(el => el.addEventListener('change', () => { state.split = el.value; changed(); }));
+document.querySelectorAll('input[name=bed]').forEach(el => el.addEventListener('change', () => {
+  state.bed = el.value;
+  if (fitToBed()) say('Scaled down to fit the ' + state.bed + ' bed.');
+  changed();
+}));
+const ROLL = {
+  shape: () => randomShape(),
+  size: () => randomSize(),
+  profile: () => randomProfile(),
+  all: () => { randomShape(); randomSize(); randomProfile(); fitToBed(); },
+};
+function roll(kind) { ROLL[kind](); changed(); }
+$('random').addEventListener('click', () => roll('shape'));
+$('random-size').addEventListener('click', () => roll('size'));
+$('random-profile').addEventListener('click', () => roll('profile'));
+$('random-all').addEventListener('click', () => roll('all'));
+document.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => roll(b.dataset.roll)));
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 'r' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest('input, textarea, select')) return;
+  randomShape(); changed();
+});
+
+/* ---------- colour ---------- */
+document.querySelectorAll('#palettes [data-pal]').forEach(b => {
+  const k = b.dataset.pal, sw = b.querySelector('i');
+  if (sw) sw.style.background = 'linear-gradient(90deg,' + PALETTES[k].join(',') + ')';
+  b.addEventListener('click', () => { if (k === 'ink') state.colorMode = 'ink'; else { state.colorMode = 'grad'; state.stops = PALETTES[k].slice(); } changed(); });
+});
+for (let i = 0; i < 6; i++) $('c' + i).addEventListener('input', e => { if (HEX.test(e.target.value)) { state.stops[i] = e.target.value; changed(e.target); } });
+$('stop-more').addEventListener('click', () => { if (state.stops.length < 6) { state.stops.push(state.stops[state.stops.length - 1]); changed(); } });
+$('stop-less').addEventListener('click', () => { if (state.stops.length > 2) { state.stops.pop(); changed(); } });
+document.querySelectorAll('input[name=colorOn]').forEach(el => el.addEventListener('change', () => { state.colorOn = el.value; changed(); }));
+$('flip').addEventListener('change', e => { state.flip = e.target.checked; changed(); });
+
+/* ---------- kept shapes ---------- */
+const keptBox = $('kept');
+function drawKept() {
+  keptBox.textContent = '';
+  kept.forEach((k, i) => {
+    const pair = document.createElement('span'), a = document.createElement('button'), x = document.createElement('button');
+    pair.className = 'pair'; a.className = x.className = 'chip'; a.type = x.type = 'button';
+    a.textContent = k.name; a.setAttribute('aria-pressed', String(same(k.s)));
+    x.textContent = '\u00d7'; x.setAttribute('aria-label', 'Remove ' + k.name);
+    a.addEventListener('click', () => { load(k.s, k.name); drawKept(); });
+    x.addEventListener('click', () => { kept.splice(i, 1); store.set('sfhorn:kept:v1', kept); if (!state.named) state.name = autoName(); syncControls(); drawKept(); });
+    pair.append(a, x); keptBox.appendChild(pair);
+  });
+}
+$('keep').addEventListener('click', () => {
+  const dup = kept.find(k => same(k.s));
+  if (dup) return say('Already kept as ' + dup.name + '.');
+  const taken = n => kept.some(k => k.name === n) || PRESETS.some(p => p.name === n);
+  let name = state.name.trim();
+  if (!state.named || !name || name === 'Study' || taken(name)) {
+    let top = 1;
+    for (const n of kept.map(k => k.name)) { const mm = /^No\. (\d+)$/.exec(n); if (mm) top = Math.max(top, +mm[1]); }
+    name = 'No. ' + String(top + 1).padStart(3, '0');
+  }
+  const s = { curve: state.curve }; GEO.forEach(k => s[k] = state[k]);
+  kept.push({ name, s }); if (kept.length > 24) kept.shift();
+  store.set('sfhorn:kept:v1', kept);
+  state.named = false; state.name = name;
+  syncControls(); drawKept(); persist();
+  say('Kept as ' + name + ' in this browser.');
+});
+
+/* ---------- turning the horn ---------- */
+let drag = null, spinRaf = 0, lastT = 0, settling = false;
+function spinTick(t) {
+  spinRaf = 0;
+  if (!state.spin || reduceMotion || drag) return;
+  const dt = Math.min(64, t - (lastT || t)) / 1000; lastT = t;
+  state.yaw += dt * 0.24 * state.spinSpeed;                                                    // 1\u00d7 is a turn in 26 seconds
+  if (state.spinMode === '360') state.pitch += dt * 0.24 * 0.62 * state.spinSpeed;             // 360: it also tips end over end, a little slower, so every side comes round
+  else if (settling) { const d = VIEW0.pitch - state.pitch; state.pitch += Math.sign(d) * Math.min(Math.abs(d), dt * 1.6); if (Math.abs(d) < 1e-3) settling = false; }   // back on the turntable after a 360: ease upright again
+  draw3d(); spinRaf = requestAnimationFrame(spinTick);
+}
+function startSpin() { lastT = 0; if (state.spin && !reduceMotion && !spinRaf) spinRaf = requestAnimationFrame(spinTick); }
+function setSpin(on, mode) {
+  const was = state.spinMode; if (mode) state.spinMode = mode;
+  state.pitch = Math.atan2(Math.sin(state.pitch), Math.cos(state.pitch));                      // same view, angle brought back within one turn
+  settling = on && state.spinMode === 'turn' && (was === '360' || Math.abs(state.pitch) > 1.5) && !!mode;
+  state.spin = on; showSpeed(); startSpin(); persist();
+}
+function showSpeed() { const b = $('spin-speed'); b.textContent = (state.spinSpeed === 0.5 ? '\u00bd' : state.spinSpeed) + '\u00d7'; const on = state.spin && !reduceMotion; b.setAttribute('aria-pressed', String(on));
+  $('spin').setAttribute('aria-pressed', String(on && state.spinMode !== '360')); $('spin360').setAttribute('aria-pressed', String(on && state.spinMode === '360')); }
+// open a figure big, and close it again
+const narrow = () => !matchMedia('(min-width:880px)').matches;
+let scrollBefore = 0, viewDims = null, lastFigH = 0;
+function sizeFull() {                                      // narrow screens: the pinned picture gives way to the settings as the page scrolls
+  if (!fullFig || !viewDims) return;
+  const h = Math.round(Math.max(viewDims.min, Math.min(viewDims.pic0, viewDims.pic0 - window.scrollY)));
+  if (h !== lastFigH) { lastFigH = h; document.documentElement.style.setProperty('--figh', h + 'px'); }
+}
+function layoutFull() {
+  if (!fullFig) return;
+  const root = document.documentElement.style;
+  if (!narrow()) { viewDims = null; lastFigH = 0; root.removeProperty('--pic0'); root.removeProperty('--figh'); return; }
+  const H0 = window.innerHeight, pic0 = Math.max(180, H0 - $('view-bar').offsetHeight);      // picture plus bar fill the first screen
+  viewDims = { pic0, min: Math.min(pic0, Math.round(H0 * 0.42)) };
+  root.setProperty('--pic0', pic0 + 'px'); lastFigH = 0; sizeFull();
+}
+function openFull(fig) {
+  if (fullFig) closeFull();
+  scrollBefore = window.scrollY;
+  fullFig = fig; fig.classList.add('full'); document.documentElement.classList.add('viewing');
+  window.scrollTo(0, 0); layoutFull();
+  requestAnimationFrame(() => { layoutFull(); draw3d(); });
+}
+function closeFull() {
+  if (!fullFig) return;
+  const panel = document.querySelector('.panel'), stage = document.querySelector('.stage');
+  const deep = narrow() && window.scrollY > 40, top0 = panel.getBoundingClientRect().top, into = Math.max(lastFigH, top0) - top0;   // how far into the settings the reader is
+  const fig = fullFig; fullFig = null; viewDims = null; fig.classList.remove('full'); document.documentElement.classList.remove('viewing');
+  if (deep) window.scrollBy(0, panel.getBoundingClientRect().top - (stage.offsetHeight - into));     // keep the same setting in view
+  else window.scrollTo(0, scrollBefore);                                                               // back to the same place on the settings screen
+  Object.assign(view3d, { zoom: 1, ox: 0, oy: 0 }); Object.assign(topoView, { zoom: 1, ox: 0, oy: 0 }); applyTopoView();
+  requestAnimationFrame(draw3d);
+}
+for (const id of ['fig-topo', 'fig-solid']) $(id).querySelector('.fig-open').addEventListener('click', () => openFull($(id)));
+$('view-exit').addEventListener('click', closeFull);
+$('view-down').addEventListener('click', () => {
+  if (!viewDims) return;
+  window.scrollTo({ top: viewDims.pic0 + $('view-bar').offsetHeight - viewDims.min, behavior: reduceMotion ? 'auto' : 'smooth' });
+});
+addEventListener('scroll', sizeFull, { passive: true });
+addEventListener('resize', layoutFull);
+addEventListener('keydown', e => { if (e.key === 'Escape' && fullFig) closeFull(); });
+// one or two fingers (or mouse and wheel) on a figure: a quick tap expands it and another reduces it; expanded, one finger turns or moves it and two fingers zoom and slide it
+function gestures(el, fig, { move, zoom, tapStart, tapCancel }) {
+  const pts = new Map(); let tap = null, pinch = null;
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  el.addEventListener('pointerdown', e => {
+    if (el === cv || fullFig === fig) { try { el.setPointerCapture(e.pointerId); } catch (err) {} }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { tap = { x: e.clientX, y: e.clientY, t: performance.now(), keep: tapStart ? tapStart() : null }; }
+    else { tap = null; pinch = two(); }
+  });
+  el.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap = null;
+    if (pts.size >= 2) { if (fullFig !== fig) return; const g = two(); zoom(g.d / pinch.d); move(g.x - pinch.x, g.y - pinch.y, true); pinch = g; }
+    else move(dx, dy, e.shiftKey);
+  });
+  const up = e => {
+    if (!pts.delete(e.pointerId)) return;
+    if (e.type === 'pointercancel') tap = null;        // the browser took the touch for scrolling: not a tap
+    if (pts.size === 0) {
+      const wasTap = tap && performance.now() - tap.t < 450;
+      if (wasTap) { if (tapCancel) tapCancel(tap.keep); if (fullFig === fig) closeFull(); else openFull(fig); }      // a tap expands the picture; a tap on the expanded picture reduces it
+      tap = null; pinch = null; drag = null; persist();
+    } else pinch = null;
+  };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e => { if (fullFig !== fig) return; e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+}
+gestures(cv, $('fig-solid'), {
+  tapStart: () => { const was = state.spin; drag = true; settling = false; if (was) setSpin(false); return was; },
+  tapCancel: was => { if (was) setSpin(true); },
+  zoom: f => { view3d.zoom = clamp(view3d.zoom * f, 0.4, 8); draw3d(); },
+  move: (dx, dy, pan) => {
+    if (pan && fullFig === $('fig-solid')) { view3d.ox += dx; view3d.oy += dy; }
+    else { const lim = Math.max(1.5, Math.abs(state.pitch)); state.yaw += dx * 0.011; state.pitch = clamp(state.pitch + dy * 0.011, -lim, lim); }      // after a 360 the horn may be upside down: let it be dragged back, never jump
+    draw3d();
+  }
+});
+gestures(topo, $('fig-topo'), {
+  zoom: f => { topoView.zoom = clamp(topoView.zoom * f, 1, 12); applyTopoView(); },
+  move: (dx, dy) => {
+    if (fullFig !== $('fig-topo')) return;
+    const perPx = topoBase[2] / topoView.zoom / Math.max(1, Math.min(topo.clientWidth, topo.clientHeight));
+    topoView.ox += dx * perPx; topoView.oy += dy * perPx; applyTopoView();
+  }
+});
+cv.addEventListener('keydown', e => {
+  const step = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, -0.12], ArrowDown: [0, 0.12] }[e.key];
+  if (!step) return;
+  e.preventDefault(); if (state.spin) setSpin(false);
+  { const lim = Math.max(1.5, Math.abs(state.pitch)); state.yaw += step[0]; state.pitch = clamp(state.pitch + step[1], -lim, lim); draw3d(); }
+});
+$('spin').addEventListener('click', () => {
+  if (reduceMotion) return say('Turntable is off because your system asks for reduced motion.');
+  setSpin(!(state.spin && state.spinMode !== '360'), 'turn');
+});
+$('spin360').addEventListener('click', () => {
+  if (reduceMotion) return say('The 360 spin is off because your system asks for reduced motion.');
+  setSpin(!(state.spin && state.spinMode === '360'), '360');
+});
+$('spin-speed').addEventListener('click', () => {            // each tap: 1\u00d7, 2\u00d7, 4\u00d7, \u00bd\u00d7, and it starts the turntable if it was stopped
+  if (reduceMotion) return say('Turntable is off because your system asks for reduced motion.');
+  state.spinSpeed = SPEEDS[(SPEEDS.indexOf(state.spinSpeed) + 1) % SPEEDS.length]; setSpin(true);
+});
+$('reset-view').addEventListener('click', () => { Object.assign(state, VIEW0); Object.assign(view3d, { zoom: 1, ox: 0, oy: 0 }); draw3d(); persist(); });
+new ResizeObserver(() => draw3d()).observe(cv);
+
+/* ---------- theme follows the viewer ---------- */
+const retheme = () => { readTheme(); render(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', retheme);
+new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------- exports ---------- */
+let sayT = 0;
+function say(msg) { $('status').textContent = msg; clearTimeout(sayT); sayT = setTimeout(() => $('status').textContent = '', 3200); }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const slug = () => (state.name.trim() || 'study').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'study';
+/* ---------- settings code: one line that carries a whole horn between people and devices ----------
+   SFH1;name=Study;m=6;n1=3.98;n2=5.83;n3=5.83;W=408;H=223;D=117;throat=35.6;ta=14;k=3.7;s=0.22;n=6.3;contours=34;wall=4;face=none;color=ink
+   "SFH1" then key=value pairs split by ; (spaces and line breaks work too), in any order. Anything left out keeps its current value.
+   Keys: name (URL-encoded) | m n1 n2 n3 | W H D throat (mm) | ta k s n (OS-SE throat angle, OS.k, Term.s, Term.n) |
+         curve=rosse with ta rk rr rm rb rq (R-OSSE throat angle, k, r, m, b, q) in place of k s n | curve=tractrix | curve=jmlc with jt jr (hypex T, roll-back angle) | contours | wall |
+         face (none rect square circle oval) fm ft fb | color (ink, or 2-6 hex stops joined by -) paint (lines fill) flip (0 1)        */
+const CODE_KEY = { m: 'm', n1: 'n1', n2: 'n2', n3: 'n3', W: 'W', w: 'W', width: 'W', H: 'H', h: 'H', height: 'H', D: 'D', d: 'D', depth: 'D',
+  ta: 'ta', k: 'osk', osk: 'osk', s: 'ts', ts: 'ts', n: 'tn', tn: 'tn', contours: 'contours', wall: 'wall', fm: 'fm', ft: 'ft', fb: 'fb',
+  rk: 'rk', rr: 'rr', rm: 'rm', rb: 'rb', rq: 'rq', jt: 'jt', jr: 'jr' };
+function settingsCode() {
+  const s = state, f = (v, dp) => String(round(v, dp));
+  const out = ['SFH1', 'name=' + encodeURIComponent(s.name.trim() || 'Study'), 'm=' + s.m, 'n1=' + f(s.n1, 2), 'n2=' + f(s.n2, 2), 'n3=' + f(s.n3, 2),
+    'W=' + s.W, 'H=' + s.H, 'D=' + s.D, 'throat=' + s.throat, 'ta=' + f(s.ta, 1),
+    ...(s.curve === 'rosse' ? ['curve=rosse', 'rk=' + f(s.rk, 2), 'rr=' + f(s.rr, 2), 'rm=' + f(s.rm, 2), 'rb=' + f(s.rb, 2), 'rq=' + f(s.rq, 1)] : s.curve === 'jmlc' ? ['curve=jmlc', 'jt=' + f(s.jt, 2), 'jr=' + s.jr] : s.curve === 'tractrix' ? ['curve=tractrix'] : ['k=' + f(s.osk, 1), 's=' + f(s.ts, 2), 'n=' + f(s.tn, 1)]),
+    'contours=' + s.contours, 'wall=' + f(s.wall, 1), 'face=' + s.face];
+  if (s.face !== 'none') out.push('fm=' + s.fm, 'ft=' + f(s.ft, 1), 'fb=' + s.fb);
+  if (s.colorMode === 'grad') out.push('color=' + s.stops.map(c => c.slice(1).toLowerCase()).join('-'), 'paint=' + (s.colorOn === 'fill' ? 'fill' : 'lines'), 'flip=' + (s.flip ? 1 : 0));
+  else out.push('color=ink');
+  return out.join(';');
+}
+// reads a settings code, a bake-off settings.json, or the older "Copy settings" sentence; returns only what the text names
+function parseSettings(text) {
+  const t = String(text || '').trim(); if (!t) throw new Error('Paste a settings code first.');
+  const p = {}; let name = null;
+  const num = (k, v) => { const x = parseFloat(v); if (!isFinite(x)) throw new Error('Could not read the number for ' + k + '.'); return x; };
+  const at = t.toUpperCase().indexOf('SFH1');
+  if (at >= 0) {
+    for (const tok of t.slice(at + 4).split(/[;\s]+/)) {
+      const q = tok.indexOf('='); if (q < 1) continue;
+      const key = tok.slice(0, q), val = tok.slice(q + 1), K = CODE_KEY[key] || CODE_KEY[key.toLowerCase()], lk = key.toLowerCase();
+      if (K) p[K] = num(key, val);
+      else if (lk === 'throat') p.throat = num(key, val);
+      else if (lk === 'curve') p.curve = curveOf(val);
+      else if (lk === 'name') { try { name = decodeURIComponent(val); } catch (e) { name = val; } }
+      else if (lk === 'face') p.face = val.toLowerCase();
+      else if (lk === 'color') { if (val.toLowerCase() === 'ink') p.colorMode = 'ink'; else { p.colorMode = 'grad'; p.stops = val.split('-').map(c => '#' + c.replace('#', '').toLowerCase()); } }
+      else if (lk === 'paint') p.colorOn = val.toLowerCase() === 'fill' ? 'fill' : 'lines';
+      else if (lk === 'flip') p.flip = val === '1' || val.toLowerCase() === 'true';
+    }
+  } else if (t[0] === '{') {
+    let o; try { o = JSON.parse(t); } catch (e) { throw new Error('That JSON did not parse.'); }
+    if (o && typeof o.name === 'string') name = o.name;
+    if (o && o.settings && typeof o.settings === 'object') o = o.settings;
+    for (const k of ['W', 'H', 'D', 'm', 'n1', 'n2', 'n3', 'throat', 'ta', 'osk', 'ts', 'tn', 'rk', 'rr', 'rm', 'rb', 'rq', 'wall', 'contours', 'fm', 'ft', 'fb']) if (o && o[k] != null) p[k] = num(k, o[k]);
+    if (o && typeof o.curve === 'string') p.curve = curveOf(o.curve);
+    if (o && typeof o.face === 'string') p.face = o.face;
+  } else {                                                     // "Study: m 6, n1 3.98, ...; mouth 408 x 223 mm, depth 117 mm, throat 35.6 mm; OS-SE throat angle 14.0, k 3.7, ..."
+    const colon = t.indexOf(':'), body = colon > 0 && colon < 30 ? t.slice(colon + 1) : t; if (body !== t) name = t.slice(0, colon).trim();
+    const g = (re, k, i) => { const m = body.match(re); if (m) p[k] = num(k, m[i || 1]); };
+    g(/\bm (\d+)/, 'm'); g(/\bn1 ([\d.]+)/, 'n1'); g(/\bn2 ([\d.]+)/, 'n2'); g(/\bn3 ([\d.]+)/, 'n3');
+    g(/mouth (\d+) x (\d+)/, 'W', 1); g(/mouth (\d+) x (\d+)/, 'H', 2); g(/depth (\d+)/, 'D'); g(/throat ([\d.]+) mm/, 'throat');
+    g(/throat angle ([\d.]+)/, 'ta'); g(/\bk ([\d.]+)/, 'osk'); g(/\bs ([\d.]+)/, 'ts'); g(/\bn ([\d.]+)/, 'tn');
+    g(/(\d+) contours/, 'contours'); g(/wall ([\d.]+) mm/, 'wall'); g(/margin (\d+) mm/, 'fm'); g(/([\d.]+) mm thick/, 'ft'); g(/blend (\d+)%/, 'fb');
+    const fa = body.match(/mouth face (\w+)/); if (fa) p.face = fa[1].toLowerCase();
+    const co = body.match(/color (ink\b|(?:#[0-9a-f]{6}\s*)+)/i);
+    if (co) { if (/^ink/i.test(co[1])) p.colorMode = 'ink'; else { p.colorMode = 'grad'; p.stops = co[1].trim().split(/\s+/).map(c => c.toLowerCase()); p.flip = /flipped/.test(body); p.colorOn = /, filled/.test(body) ? 'fill' : 'lines'; } }
+  }
+  if (!GEO.some(k => k in p) && !p.curve) throw new Error('That is not a settings code. One starts with SFH1.');
+  if (at >= 0 && !p.curve && ['osk', 'ts', 'tn'].some(k => k in p)) p.curve = 'osse';       // a code with OS-SE numbers and no curve named is an OS-SE horn
+  if ('throat' in p && !THROATS.includes(p.throat)) throw new Error('Throat has to be 25.4, 35.6 or 50.8 mm.');
+  if ('face' in p && !['none', 'rect', 'square', 'circle', 'oval'].includes(p.face)) delete p.face;
+  if (p.stops) { p.stops = p.stops.filter(c => HEX.test(c)).slice(0, 6); if (p.stops.length < 2) { delete p.stops; delete p.colorMode; } }
+  const trimmed = [];
+  for (const k in CTL) if (k in p) { const v = round(clamp(p[k], CTL[k].min, CTL[k].max), CTL[k].dp); if (Math.abs(v - p[k]) > 0.006) trimmed.push(k === 'osk' ? 'k' : k === 'ts' ? 's' : k === 'tn' ? 'n' : k); p[k] = v; }
+  if ('n2' in p && !('n3' in p)) p.n3 = p.n2;
+  return { p, name: name ? name.slice(0, 24) : null, trimmed };
+}
+function loadSettings(text) {
+  let r; try { r = parseSettings(text); } catch (e) { say(e.message); return false; }
+  Object.assign(state, r.p); state.link = Math.abs(state.n2 - state.n3) < 1e-6;
+  const shrunk = fitToBed();
+  if (r.name) { state.name = r.name; state.named = true; } else state.named = false;
+  changed();
+  say('Loaded ' + state.name + '.' + (shrunk ? ' Scaled down to fit the ' + state.bed + ' bed.' : '') + (r.trimmed.length ? ' Out of range and set to the limit: ' + r.trimmed.join(', ') + '.' : ''));
+  return true;
+}
+function settingsText() {
+  const s = state;
+  return `${s.name.trim() || 'Study'}: m ${s.m}, n1 ${s.n1.toFixed(2)}, n2 ${s.n2.toFixed(2)}, n3 ${s.n3.toFixed(2)}; mouth ${s.W} x ${s.H} mm, depth ${s.D} mm, throat ${s.throat} mm; ${s.curve === 'tractrix' ? 'tractrix' : s.curve === 'jmlc' ? `JMLC T ${s.jt.toFixed(2)}, roll-back ${s.jr}` : s.curve === 'rosse' ? `R-OSSE throat angle ${s.ta.toFixed(1)}, k ${s.rk.toFixed(2)}, r ${s.rr.toFixed(2)}, m ${s.rm.toFixed(2)}, b ${s.rb.toFixed(2)}, q ${s.rq.toFixed(1)}` : `OS-SE throat angle ${s.ta.toFixed(1)}, k ${s.osk.toFixed(1)}, s ${s.ts.toFixed(2)}, n ${s.tn.toFixed(1)}, q ${TERM_Q}`}; ${s.contours} contours; wall ${s.wall.toFixed(1)} mm; mouth face ${s.face === 'none' ? 'none' : s.face + ', margin ' + s.fm + ' mm, ' + s.ft.toFixed(1) + ' mm thick, blend ' + s.fb + '% of depth'}; color ${s.colorMode === 'grad' ? s.stops.join(' ') + (s.flip ? ' flipped' : '') + (s.colorOn === 'fill' ? ', filled' : ', lines') : 'ink'}`;
+}
+// the print: dark blue ink on cream, contour map over the caption
+function plateSVG() {
+  const INK = '#1f2a44', PAPER = '#f6f1e6', M = mouthShape(npFor(720)), N = state.contours, F = frame(M), box = 780, px = F.half * 2 / box;
+  const w = [0.7, 1.25, 1.5, 2.4], op = [0.82, 1, 1, 1];
+  const ds = contourPaths(M, N), grad = state.colorMode === 'grad', fill = grad && state.colorOn === 'fill', inkRGB = hex(INK);
+  let paths = '';
+  for (let c = 0; c < N; c++) {
+    const i = N - 1 - c, k = ringWeight(i, N), col = grad ? gradAt(i / (N - 1)) : null;
+    const stroke = col ? css(fill ? mix(col, inkRGB, 0.6) : col) : INK, f = fill ? (i === 0 ? PAPER : css(col)) : 'none';
+    paths += `<path d="${ds[i]}" fill="${f}" stroke="${stroke}" stroke-width="${(w[k] * px).toFixed(3)}" opacity="${fill ? 1 : op[k]}"/>`;
+  }
+  const dims = dimMarkup(M, F).replace(/<line /g, `<line stroke="${INK}" stroke-opacity=".6" stroke-width="${(0.9 * px).toFixed(3)}" `)
+    .replace(/<text /g, `<text fill="${INK}" fill-opacity=".7" font-family="DM Mono, Menlo, monospace" `);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1080" width="900" height="1080">` +
+    `<rect width="900" height="1080" fill="${PAPER}"/>` +
+    `<svg x="60" y="50" width="${box}" height="${box}" viewBox="${[F.cx - F.half, F.cy - F.half, F.half * 2, F.half * 2].map(v => v.toFixed(1)).join(' ')}">` +
+    `<g stroke-linejoin="round">${paths}</g>${F.fo ? `<path d="${F.fo.d}" fill="none" stroke="${INK}" stroke-width="${(1.7 * px).toFixed(3)}"/>` : ''}${dims}</svg>` +
+    `<text x="450" y="930" text-anchor="middle" font-family="Bodoni Moda, Bodoni 72, Didot, Times New Roman, serif" font-size="46" fill="${INK}">${esc(state.name.trim() || 'Study')}</text>` +
+    `<text x="450" y="972" text-anchor="middle" font-family="DM Mono, Menlo, monospace" font-size="14" letter-spacing="1" fill="${INK}" fill-opacity=".72">${esc(settingsLine())}</text></svg>`;
+}
+// the print: horn with a wall, a round neck that runs through the baffle, and the standard flange. Driver face at z = 0, millimetres.
+const FL = { plate: 12, thick: 12, size: 88, corner: 10, bolt: 34, hole: 6.6, hexAF: 10.3, pocket: 6.5, extra: 1, minNeckWall: 3, neck: { '25.4': 40, '35.6': 50, '50.8': 65 } };
+const FIT_NOTE = 'The print STL is the horn with this wall, a round neck and the flange. The neck comes 1 mm long so it can be sanded flush with the back of the baffle. Saved in pieces, it is a zip with one STL per piece, each cut straight along the horn and turned mouth down.';
+const neckR = () => FL.neck[String(state.throat)] / 2;
+const nutLimit = () => FL.bolt * Math.SQRT2 - FL.hexAF / Math.sqrt(3) - 2;   // widest the horn may be where it leaves the flange
+function fitMessage(atNeck, atFace) {
+  if (atNeck > neckR() - FL.minNeckWall) return `The bore is ${(atNeck * 2).toFixed(0)} mm wide inside the ${neckR() * 2} mm neck.`;
+  if (atFace > nutLimit()) return `The horn is ${(atFace * 2).toFixed(0)} mm wide where it leaves the flange, and the nut pockets need it under ${(nutLimit() * 2).toFixed(0)} mm.`;
+  return '';
+}
+function flangeFit() {
+  const np = npFor(96), M = mouthShape(np), X = new Float64Array(np), Y = new Float64Array(np);
+  const widest = z => { section(M, uAt(M, z), X, Y, 0); let r = 0; for (let j = 0; j < np; j++) r = Math.max(r, Math.hypot(X[j], Y[j])); return r; };
+  const msg = fitMessage(widest(FL.plate), widest(FL.plate + FL.thick) + state.wall * 1.15);
+  return { ok: !msg, msg };
+}
+function printTris() {
+  if (FREE[state.curve]) throw new Error(CURVE_NAME[state.curve] + ' can be seen and tuned here, but its print solid is not built yet: the rolled-back lip needs its own back surface.');
+  if (typeof earcut !== 'function') throw new Error('The mesh helper did not load. Reload the page and try again.');
+  const D = state.D, t = state.wall, Rn = neckR(), z1 = FL.plate, z2 = z1 + FL.thick, zp = z2 - FL.pocket;
+  const np = npFor(360), M = mouthShape(np), tr = [];
+  // ring heights: three steps through the neck, three through the flange, then even steps to the mouth
+  const zs = [0, z1 / 3, 2 * z1 / 3, z1, z1 + FL.thick / 3, z1 + 2 * FL.thick / 3, z2], i1 = 3, i2 = 6, nMain = 72;
+  const fo = faceOutline(M), zf = D - (fo ? state.ft : 0);        // with a face, the outside wall stops at the back of the plate
+  if (fo && zf < z2 + 4) throw new Error('The horn is too shallow for this face thickness.');
+  for (let k = 1; k <= nMain; k++) zs.push(z2 + (zf - z2) * k / nMain);
+  if (fo) zs.push((zf + D) / 2, D);
+  const iF = fo ? zs.length - 3 : zs.length - 1;
+  const nr = zs.length, X = new Float64Array(nr * np), Y = new Float64Array(nr * np), OX = new Float64Array(nr * np), OY = new Float64Array(nr * np);
+  for (let i = 0; i < nr; i++) section(M, zs[i] / D, X, Y, i * np);
+  // outside of the wall: each section pushed outward in its own plane, thickened where the wall leans
+  for (let i = i2; i <= iF; i++) {
+    const ia = Math.max(i - 1, 0), ib = Math.min(i + 1, nr - 1), dz = zs[ib] - zs[ia];
+    for (let j = 0; j < np; j++) {
+      const k = i * np + j, jp = i * np + (j + 1) % np, jm = i * np + (j + np - 1) % np;
+      const ax = X[jp] - X[jm], ay = Y[jp] - Y[jm], bx = X[ib * np + j] - X[ia * np + j], by = Y[ib * np + j] - Y[ia * np + j];
+      let nx = ay * dz, ny = -ax * dz; const nz = ax * by - ay * bx, l2 = Math.hypot(nx, ny), L = Math.hypot(nx, ny, nz);
+      if (l2 < 1e-9) { const r = Math.hypot(X[k], Y[k]) || 1; OX[k] = X[k] * (1 + t / r); OY[k] = Y[k] * (1 + t / r); continue; }
+      const off = t / Math.max(l2 / L, 0.35);
+      OX[k] = X[k] + nx / l2 * off; OY[k] = Y[k] + ny / l2 * off;
+    }
+  }
+  if (fo) for (let i = i2; i <= iF; i++) for (let j = 0; j < np; j++) {       // the wall never sticks out past the face: pull it back to just inside the edge
+    const k = i * np + j; if (fo.sdf(OX[k], OY[k]) <= -0.6) continue;
+    let lo = 0, hi = 1; for (let it = 0; it < 24; it++) { const mid = (lo + hi) / 2; if (fo.sdf(X[k] + (OX[k] - X[k]) * mid, Y[k] + (OY[k] - Y[k]) * mid) < -0.6) lo = mid; else hi = mid; }
+    OX[k] = X[k] + (OX[k] - X[k]) * lo; OY[k] = Y[k] + (OY[k] - Y[k]) * lo;
+  }
+  const widest = (A, B, i) => { let r = 0; for (let j = 0; j < np; j++) r = Math.max(r, Math.hypot(A[i * np + j], B[i * np + j])); return r; };
+  const msg = fitMessage(widest(X, Y, i1), widest(OX, OY, i2));
+  if (msg) throw new Error(msg + ' Add depth, lower the throat angle or pick a bigger throat.');
+
+  const R = (x, y, z) => ({ x, y, z, n: x.length });
+  const tri = (a, i, b, j, c, k) => tr.push(a.x[i], a.y[i], a.z, b.x[j], b.y[j], b.z, c.x[k], c.y[k], c.z);
+  const strip = (A, B, out) => { for (let j = 0; j < A.n; j++) { const q = (j + 1) % A.n; if (out) { tri(A, j, A, q, B, j); tri(A, q, B, q, B, j); } else { tri(A, q, A, j, B, j); tri(B, q, A, q, B, j); } } };
+  const annulus = (I, O, up) => { for (let j = 0; j < I.n; j++) { const q = (j + 1) % I.n; if (up) { tri(I, j, O, j, O, q); tri(I, j, O, q, I, q); } else { tri(I, j, O, q, O, j); tri(I, j, I, q, O, q); } } };
+  const face = (outer, holes, up) => {
+    const pts = [], hi = []; let c = 0;
+    [outer].concat(holes).forEach((r, ri) => { if (ri) hi.push(c); for (let j = 0; j < r.n; j++) pts.push(r.x[j], r.y[j]); c += r.n; });
+    const e = earcut(pts, hi, 2), z = outer.z;
+    for (let k = 0; k < e.length; k += 3) {
+      let a = e[k], b = e[k + 1], d = e[k + 2];
+      const nz = (pts[2 * b] - pts[2 * a]) * (pts[2 * d + 1] - pts[2 * a + 1]) - (pts[2 * b + 1] - pts[2 * a + 1]) * (pts[2 * d] - pts[2 * a]);
+      if ((nz > 0) !== up) { const w = b; b = d; d = w; }
+      tr.push(pts[2 * a], pts[2 * a + 1], z, pts[2 * b], pts[2 * b + 1], z, pts[2 * d], pts[2 * d + 1], z);
+    }
+  };
+  const poly = (n, r, cx, cy, a0) => { const x = new Float64Array(n), y = new Float64Array(n); for (let j = 0; j < n; j++) { const a = a0 + TAU * j / n; x[j] = cx + r * Math.cos(a); y[j] = cy + r * Math.sin(a); } return [x, y]; };
+
+  const bore = [], outer = [];
+  for (let i = 0; i < nr; i++) bore.push(R(X.subarray(i * np, (i + 1) * np), Y.subarray(i * np, (i + 1) * np), zs[i]));
+  for (let i = i2; i <= iF; i++) outer.push(R(OX.subarray(i * np, (i + 1) * np), OY.subarray(i * np, (i + 1) * np), zs[i]));
+  const back = R(bore[0].x, bore[0].y, -FL.extra);
+  const nk = [new Float64Array(np), new Float64Array(np)]; for (let j = 0; j < np; j++) { nk[0][j] = Rn * M.dx[j]; nk[1][j] = Rn * M.dy[j]; }
+  const neckA = R(nk[0], nk[1], -FL.extra), neckB = R(nk[0], nk[1], z1);
+  // flange outline: square with the corner radius centred on the bolts
+  const sx = [], sy = [], h = FL.size / 2 - FL.corner;
+  [[1, -1, -90], [1, 1, 0], [-1, 1, 90], [-1, -1, 180]].forEach(([cx, cy, a0]) => { for (let k = 0; k <= 12; k++) { const a = (a0 + 90 * k / 12) * Math.PI / 180; sx.push(cx * h + FL.corner * Math.cos(a)); sy.push(cy * h + FL.corner * Math.sin(a)); } });
+  const sqA = R(sx, sy, z1), sqB = R(sx, sy, z2);
+  const holesBack = [neckB], holesFront = [outer[0]];
+
+  strip(back, bore[0], false);
+  for (let i = 0; i < nr - 1; i++) strip(bore[i], bore[i + 1], false);          // the bore, one unbroken surface from driver to lip
+  annulus(back, neckA, false);                                                  // end of the neck, against the driver
+  strip(neckA, neckB, true);                                                    // neck that passes through the baffle
+  for (const [bx, by] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    const c = poly(32, FL.hole / 2, bx * FL.bolt, by * FL.bolt, 0), hx = poly(6, FL.hexAF / Math.sqrt(3), bx * FL.bolt, by * FL.bolt, 0);
+    const cA = R(c[0], c[1], z1), cB = R(c[0], c[1], zp), hA = R(hx[0], hx[1], zp), hB = R(hx[0], hx[1], z2);
+    strip(cA, cB, false); face(hA, [cB], true); strip(hA, hB, false);           // bolt hole, nut seat, nut pocket
+    holesBack.push(cA); holesFront.push(hB);
+  }
+  face(sqA, holesBack, false);                                                  // flange face that meets the baffle
+  strip(sqA, sqB, true);
+  face(sqB, holesFront, true);                                                  // flange front, nut side
+  for (let i = 0; i < outer.length - 1; i++) strip(outer[i], outer[i + 1], true);
+  if (!fo) annulus(bore[nr - 1], outer[outer.length - 1], true);                // lip
+  else {
+    let worst = -1e9;
+    for (let j = 0; j < np; j++) worst = Math.max(worst, fo.sdf(bore[nr - 1].x[j], bore[nr - 1].y[j]));
+    if (worst > -1) throw new Error('The face is too small for this mouth. Raise Face margin to about ' + Math.ceil(state.fm + worst + 2) + ' mm.');
+    const FA = R(fo.x, fo.y, zf), FB = R(fo.x, fo.y, D);
+    face(FB, [bore[nr - 1]], true);                                             // front of the face, around the mouth
+    strip(FA, FB, true);                                                        // its edge
+    face(FA, [outer[outer.length - 1]], false);                                 // its back, around the horn wall
+  }
+
+  return tr;
+}
+// binary STL from flat triangles (nine numbers each)
+function stlBytes(tr) {
+  const n = tr.length / 9, buf = new ArrayBuffer(84 + n * 50), dv = new DataView(buf);
+  dv.setUint32(80, n, true);
+  for (let k = 0, o = 84; k < n; k++, o += 50) {
+    const p = k * 9, ux = tr[p + 3] - tr[p], uy = tr[p + 4] - tr[p + 1], uz = tr[p + 5] - tr[p + 2], vx = tr[p + 6] - tr[p], vy = tr[p + 7] - tr[p + 1], vz = tr[p + 8] - tr[p + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true);
+    for (let q = 0; q < 9; q++) dv.setFloat32(o + 12 + q * 4, tr[p + q], true);
+  }
+  return buf;
+}
+function printSolid() { return stlBytes(printTris()); }
+
+/* ---------- cutting the print into pieces that each fit a bed ----------
+   Straight cuts along the horn, left-right and up-down, so every piece keeps its own bit of mouth and prints mouth down.
+   A cut that would pass close to the neck is moved onto the axis, so the flange and bolt holes are never shaved. */
+const SPLITS = [[1, 1], [2, 1], [1, 2], [2, 2], [3, 1], [1, 3], [3, 2], [2, 3], [4, 1], [1, 4], [3, 3], [4, 2], [2, 4], [4, 3], [3, 4], [4, 4]];
+const fitsBed = (w, h, bed) => (w <= bed[0] + 1e-6 && h <= bed[1] + 1e-6) || (w <= bed[1] + 1e-6 && h <= bed[0] + 1e-6);
+function cutLines(lo, hi, n) {
+  const c = [];
+  for (let i = 1; i < n; i++) { let v = lo + (hi - lo) * i / n; if (Math.abs(v) < 50) v = 0; if (v > lo + 1 && v < hi - 1 && (!c.length || v > c[c.length - 1] + 1e-6)) c.push(v); }
+  return c;
+}
+// quick answer from the outline alone: the fewest pieces that fit this bed, for the readout and the dashed lines
+function splitPlan(M, bed, from) {
+  const o = outsideOf(M), pad = o.pad / 2, od = state.D + FL.extra;
+  if (od > bed[2] + 1e-6) return { ok: false, why: 'depth' };
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < o.n; i++) { x0 = Math.min(x0, o.x[i]); x1 = Math.max(x1, o.x[i]); y0 = Math.min(y0, o.y[i]); y1 = Math.max(y1, o.y[i]); }
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, P = [];                 // the outline pushed out by the wall
+  for (let i = 0; i < o.n; i++) { const dx = o.x[i] - mx, dy = o.y[i] - my, r = Math.hypot(dx, dy) || 1, k = (r + pad) / r; P.push([mx + dx * k, my + dy * k]); }
+  x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+  const clip = (poly, ax, c, keepLess) => {                              // Sutherland-Hodgman against one edge
+    const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], ia = keepLess ? a[ax] <= c : a[ax] >= c, ib = keepLess ? b[ax] <= c : b[ax] >= c;
+      if (ia) out.push(a); if (ia !== ib) { const t = (c - a[ax]) / (b[ax] - a[ax]); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } }
+    return out; };
+  for (let k = from || 0; k < SPLITS.length; k++) {
+    const [nx, ny] = SPLITS[k], cx = cutLines(x0, x1, nx), cy = cutLines(y0, y1, ny), ex = [x0, ...cx, x1], ey = [y0, ...cy, y1]; let ok = true, count = 0, big = [0, 0];
+    for (let i = 0; i < ex.length - 1 && ok; i++) for (let j = 0; j < ey.length - 1 && ok; j++) {
+      let q = clip(clip(clip(clip(P, 0, ex[i], false), 0, ex[i + 1], true), 1, ey[j], false), 1, ey[j + 1], true); if (q.length < 3) continue;
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const v of q) { a0 = Math.min(a0, v[0]); a1 = Math.max(a1, v[0]); b0 = Math.min(b0, v[1]); b1 = Math.max(b1, v[1]); }
+      if (a1 - a0 < 0.5 || b1 - b0 < 0.5) continue;
+      count++; if (!fitsBed(a1 - a0, b1 - b0, bed)) ok = false; if ((a1 - a0) * (b1 - b0) > big[0] * big[1]) big = [a1 - a0, b1 - b0];
+    }
+    if (ok && count) return { ok: true, index: k, cols: cx.length + 1, rows: cy.length + 1, cx, cy, count, big, box: [x0, x1, y0, y1] };
+  }
+  return { ok: false, why: 'size' };
+}
+// triangles sharing corners, so a cut can tell which triangles meet along an edge
+function weldTris(tr) {
+  const V = [], T = [], id = new Map();
+  for (let p = 0; p < tr.length; p += 3) { const k = tr[p] + ',' + tr[p + 1] + ',' + tr[p + 2]; let i = id.get(k); if (i === undefined) { i = V.length / 3; id.set(k, i); V.push(tr[p], tr[p + 1], tr[p + 2]); } T.push(i); }
+  return { V, T };
+}
+// keep the part of a closed mesh on one side of a flat cut (axis 0 = across, 1 = up; sgn +1 keeps the high side) and close the cut face
+function clipMesh(m, axis, c, sgn) {
+  const V = m.V.slice(), T = m.T, n0 = V.length / 3, d = new Float64Array(n0), on = new Uint8Array(n0);
+  for (let i = 0; i < n0; i++) { let x = sgn * (V[3 * i + axis] - c); if (Math.abs(x) < 1e-6) { on[i] = 1; x = 1e-6; V[3 * i + axis] = c; } d[i] = x; }
+  const cuts = new Map(), T2 = [], segs = [];
+  const cut = (a, b) => {                                                // a is kept, b is cut away; the new corner is worked out the same way for both pieces
+    if (on[a]) return a;
+    const lo = a < b ? a : b, hi = a < b ? b : a, key = lo * n0 + hi; let i = cuts.get(key);
+    if (i === undefined) { const t = d[lo] / (d[lo] - d[hi]); i = V.length / 3; for (let q = 0; q < 3; q++) V.push(q === axis ? c : V[3 * lo + q] + t * (V[3 * hi + q] - V[3 * lo + q])); cuts.set(key, i); }
+    return i;
+  };
+  for (let p = 0; p < T.length; p += 3) {
+    let a = T[p], b = T[p + 1], e = T[p + 2]; const ia = d[a] > 0, ib = d[b] > 0, ie = d[e] > 0, n = ia + ib + ie;
+    if (n === 3) { T2.push(a, b, e); continue; }
+    if (n === 0) continue;
+    if (n === 1) {
+      if (ib) { const w = a; a = b; b = e; e = w; } else if (ie) { const w = a; a = e; e = b; b = w; }
+      const P = cut(a, b), Q = cut(a, e);
+      if (P !== Q) { T2.push(a, P, Q); segs.push(P, Q); }
+    } else {
+      if (!ia) { const w = a; a = b; b = e; e = w; } else if (!ib) { const w = a; a = e; e = b; b = w; }
+      const P = cut(b, e), Q = cut(a, e);
+      if (b !== P) T2.push(a, b, P);
+      if (P !== Q && Q !== a) T2.push(a, P, Q);
+      if (P !== Q) segs.push(P, Q);
+    }
+  }
+  // the cut edges join up into closed outlines; fill each one (holes included) to close the piece
+  const key = (a, b) => a * (V.length / 3 + 1) + b, have = new Map();
+  for (let k = 0; k < segs.length; k += 2) have.set(key(segs[k], segs[k + 1]), (have.get(key(segs[k], segs[k + 1])) || 0) + 1);
+  const out = new Map();
+  for (let k = 0; k < segs.length; k += 2) {
+    const a = segs[k], b = segs[k + 1], back = have.get(key(b, a)) || 0;
+    if (back > 0) { have.set(key(b, a), back - 1); have.set(key(a, b), have.get(key(a, b)) - 1); continue; }      // an edge and its reverse cancel
+    if (!(have.get(key(a, b)) > 0)) continue;
+    have.set(key(a, b), have.get(key(a, b)) - 1);
+    if (!out.has(a)) out.set(a, []); out.get(a).push(b);
+  }
+  const ua = axis === 0 ? 1 : 0, loops = [];
+  for (const start of out.keys()) {
+    while (out.get(start).length) {
+      const loop = [start]; let cur = out.get(start).pop(), guard = 0;
+      while (cur !== start && guard++ < 2e6) { loop.push(cur); const nx = out.get(cur); if (!nx || !nx.length) { loop.length = 0; break; } cur = nx.pop(); }
+      if (loop.length >= 3) loops.push(loop);
+    }
+  }
+  const U = i => V[3 * i + ua], W = i => V[3 * i + 2];
+  const area = L => { let s2 = 0; for (let i = 0, j = L.length - 1; i < L.length; j = i++) s2 += U(L[j]) * W(L[i]) - U(L[i]) * W(L[j]); return s2 / 2; };
+  const inside = (L, u, w) => { let inn = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const ui = U(L[i]), wi = W(L[i]), uj = U(L[j]), wj = W(L[j]); if ((wi > w) !== (wj > w) && u < (uj - ui) * (w - wi) / (wj - wi) + ui) inn = !inn; } return inn; };
+  const info = loops.filter(L => Math.abs(area(L)) > 1e-6).map(L => ({ L, a: Math.abs(area(L)), parent: null, depth: 0, holes: [] }));
+  for (const A of info) for (const B of info) if (A !== B && B.a > A.a && inside(B.L, U(A.L[0]), W(A.L[0]))) { A.depth++; if (!A.parent || B.a < A.parent.a) A.parent = B; }
+  for (const A of info) if (A.depth % 2 === 1 && A.parent) A.parent.holes.push(A);
+  for (const A of info) {
+    if (A.depth % 2 === 1) continue;
+    const flat = [], ids = [], holeAt = [];
+    for (const L of [A.L].concat(A.holes.map(h => h.L))) { if (ids.length) holeAt.push(ids.length); for (const i of L) { flat.push(U(i), W(i)); ids.push(i); } }
+    const e = earcut(flat, holeAt, 2);
+    // earcut winds every triangle of a fill the same way, so decide once, from the whole fill, whether to turn them over.
+    // (Deciding triangle by triangle went wrong on hair-thin ones, whose own facing is rounding noise.)
+    let turn = 0;
+    for (let k = 0; k < e.length; k += 3) { const a0 = 2 * e[k], a1 = 2 * e[k + 1], a2 = 2 * e[k + 2]; turn += (flat[a1] - flat[a0]) * (flat[a2 + 1] - flat[a0 + 1]) - (flat[a2] - flat[a0]) * (flat[a1 + 1] - flat[a0 + 1]); }
+    // in (u, w) = (the other axis, z): a positive sum faces +x when the cut is across (u = y), and -y when it is up and down (u = x)
+    const facing = axis === 0 ? turn : -turn, flip = facing * sgn > 0;                 // the cut face looks toward the part that was cut away
+    for (let k = 0; k < e.length; k += 3) {
+      const p0 = ids[e[k]], p1 = ids[e[k + 1]], p2 = ids[e[k + 2]];
+      if (flip) T2.push(p0, p2, p1); else T2.push(p0, p1, p2);
+    }
+  }
+  return { V, T: T2 };
+}
+// the print cut into the fewest pieces that really fit the bed, each turned mouth down and moved to the corner of the bed
+function printPieces(bed) {
+  const M = mouthShape(npFor(360)), od = state.D + FL.extra;
+  if (od > bed[2] + 1e-6) throw new Error('The horn is ' + Math.ceil(od - bed[2]) + ' mm too deep for that bed. Cutting it into pieces does not shorten it.');
+  const whole = weldTris(printTris()); let zTop = -1e9; for (let i = 2; i < whole.V.length; i += 3) zTop = Math.max(zTop, whole.V[i]);
+  for (let from = 0; ; ) {
+    const plan = splitPlan(M, bed, from); if (!plan.ok) throw new Error('This horn does not fit that bed even in sixteen pieces.');
+    const ex = [-Infinity, ...plan.cx, Infinity], ey = [-Infinity, ...plan.cy, Infinity], pieces = []; let ok = true;
+    for (let i = 0; i < ex.length - 1 && ok; i++) {
+      let col = whole; if (isFinite(ex[i])) col = clipMesh(col, 0, ex[i], 1); if (isFinite(ex[i + 1])) col = clipMesh(col, 0, ex[i + 1], -1);
+      for (let j = 0; j < ey.length - 1 && ok; j++) {
+        let m = col; if (isFinite(ey[j])) m = clipMesh(m, 1, ey[j], 1); if (isFinite(ey[j + 1])) m = clipMesh(m, 1, ey[j + 1], -1);
+        if (!m.T.length) continue;
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const v of m.T) { const x = m.V[3 * v], y = m.V[3 * v + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (!fitsBed(x1 - x0, y1 - y0, bed)) { ok = false; break; }
+        let z0 = 1e9, z1 = -1e9; for (const v of m.T) { const z = m.V[3 * v + 2]; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+        const down = z1 > zTop - 1e-3, f32 = new Float32Array(3), tr = [];      // a piece that reaches the mouth is given half a turn about the width axis: mouth on the bed, nothing mirrored
+        const put = v => { f32[0] = m.V[3 * v] - x0; f32[1] = down ? y1 - m.V[3 * v + 1] : m.V[3 * v + 1] - y0; f32[2] = down ? z1 - m.V[3 * v + 2] : m.V[3 * v + 2] - z0; return [f32[0], f32[1], f32[2]]; };
+        for (let k = 0; k < m.T.length; k += 3) { const A = put(m.T[k]), B = put(m.T[k + 1]), C = put(m.T[k + 2]), same = (P, Q) => P[0] === Q[0] && P[1] === Q[1] && P[2] === Q[2];
+          if (!same(A, B) && !same(B, C) && !same(A, C)) tr.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); }
+        pieces.push({ row: ey.length - 1 - j, col: i + 1, w: x1 - x0, h: y1 - y0, tall: z1 - z0, down, tr });
+      }
+    }
+    if (ok && pieces.length) return { plan, pieces };
+    from = plan.index + 1;
+  }
+}
+
+
+/* ---------- Boundary Lab mesh: the bore in a closed box, Gmsh 2.2, mm, +Z forward, mouth at Z = 0 ---------- */
+function blabMesh() {
+  if (FREE[state.curve]) throw new Error('the ' + CURVE_NAME[state.curve] + ' mesh is not built yet. It needs a freestanding model with a wall and a back, not the box used for the baffled horns.');
+  const D = state.D, rt = state.throat / 2, MARGIN = 30, BACK = 60, TARGET = state.blabFine ? 16000 : 6000, HMIN = 3;
+  const m = state.m, npd = m > 0 ? 4 * m * Math.max(1, Math.round(180 / m)) : 720, M = mouthShape(npd);
+  // a quarter model is only right when the outline mirrors across both axes
+  let quarter = true;
+  for (let i = 0; i <= npd / 2 && quarter; i++) {
+    const a = (npd - i) % npd, b = (npd / 2 - i + npd) % npd;
+    if (Math.abs(M.x[i] - M.x[a]) > 1e-6 || Math.abs(M.y[i] + M.y[a]) > 1e-6 || Math.abs(M.x[i] + M.x[b]) > 1e-6 || Math.abs(M.y[i] - M.y[b]) > 1e-6) quarter = false;
+  }
+  const closed = !quarter, nd = quarter ? npd / 4 : npd, X = new Float64Array(npd), Y = new Float64Array(npd);
+  const mb = mouthAsBuilt(M), bx0 = quarter ? 0 : mb.x0 - MARGIN, bx1 = mb.x1 + MARGIN, by0 = quarter ? 0 : mb.y0 - MARGIN, by1 = mb.y1 + MARGIN, zb = -(D + BACK);
+  const cx = quarter ? 0 : (bx0 + bx1) / 2, cy = quarter ? 0 : (by0 + by1) / 2;
+  const snap = c => { if (!closed) { c.y[0] = 0; c.x[c.x.length - 1] = 0; } return c; };
+  const dense = u => {
+    section(M, u, X, Y, 0);
+    const n = closed ? nd : nd + 1, c = { x: new Float64Array(n), y: new Float64Array(n), t: new Float64Array(n) };
+    for (let i = 0; i < n; i++) { c.x[i] = X[i]; c.y[i] = Y[i]; c.t[i] = i / npd; }
+    return snap(c);
+  };
+  const lengths = c => { const N = c.x.length, segs = closed ? N : N - 1, cum = new Float64Array(segs + 1); for (let i = 0; i < segs; i++) { const j = (i + 1) % N; cum[i + 1] = cum[i] + Math.hypot(c.x[j] - c.x[i], c.y[j] - c.y[i]); } return cum; };
+  // n even steps along a dense outline, keeping each point's place around the horn in t
+  const resample = (c, h) => {
+    const N = c.x.length, cum = lengths(c), segs = cum.length - 1, L = cum[segs], n = Math.max(closed ? 6 : 1, Math.round(L / h)), cnt = closed ? n : n + 1, o = { x: [], y: [], t: [] };
+    for (let k = 0, s = 0; k < cnt; k++) {
+      const target = L * k / n; while (s < segs - 1 && cum[s + 1] < target) s++;
+      const j = (s + 1) % N, f = cum[s + 1] > cum[s] ? Math.min(1, (target - cum[s]) / (cum[s + 1] - cum[s])) : 0, tj = closed && j === 0 ? 1 : c.t[j];
+      o.x.push(c.x[s] + (c.x[j] - c.x[s]) * f); o.y.push(c.y[s] + (c.y[j] - c.y[s]) * f); o.t.push(c.t[s] + (tj - c.t[s]) * f);
+    }
+    return snap(o);
+  };
+  // distance along the wall from throat to mouth, so rings can be spaced evenly on the surface
+  const NL = 160, cumS = [0]; let prev = dense(0);
+  for (let k = 1; k <= NL; k++) { const cur = dense(k / NL); let q = 0; for (let i = 0; i < cur.x.length; i++) q += (cur.x[i] - prev.x[i]) ** 2 + (cur.y[i] - prev.y[i]) ** 2; cumS.push(cumS[k - 1] + Math.sqrt(q / cur.x.length + (D / NL) ** 2)); prev = cur; }
+  const uAt = sTarget => { let k = 1; while (k < NL && cumS[k] < sTarget) k++; return (k - 1 + (sTarget - cumS[k - 1]) / (cumS[k] - cumS[k - 1])) / NL; };
+  const Pm = dense(1), ang = new Float64Array(Pm.x.length);
+  for (let i = 0; i < ang.length; i++) { let a = Math.atan2(Pm.y[i], Pm.x[i]); if (a < 0) a += TAU; if (i && a < ang[i - 1]) a = ang[i - 1]; ang[i] = a; }
+  const tOfAngle = a => { if (a < 0) a += TAU; let lo = 0, hi = ang.length - 1; if (a >= ang[hi]) return closed ? (hi + (a - ang[hi]) / Math.max(1e-12, TAU - ang[hi])) / npd : Pm.t[hi]; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ang[mid] <= a) lo = mid; else hi = mid; } return (lo + (a - ang[lo]) / Math.max(1e-12, ang[hi] - ang[lo])) / npd; };
+  // where the ray through each mouth point meets the box face edge
+  const Q = { x: new Float64Array(Pm.x.length), y: new Float64Array(Pm.x.length), t: Pm.t }; let gap = 0;
+  for (let i = 0; i < Pm.x.length; i++) {
+    const dx = Pm.x[i], dy = Pm.y[i], sc = Math.min(dx > 1e-9 ? bx1 / dx : dx < -1e-9 ? bx0 / dx : Infinity, dy > 1e-9 ? by1 / dy : dy < -1e-9 ? by0 / dy : Infinity);
+    Q.x[i] = dx * sc; Q.y[i] = dy * sc; gap = Math.max(gap, Math.hypot(Q.x[i] - dx, Q.y[i] - dy));
+  }
+  // box outline scaled about its centre: exact corners, t for the face, u (share of the perimeter) for sides and back
+  const rect = (sc, h) => {
+    const P = closed ? [[bx1, 0], [bx1, by1], [bx0, by1], [bx0, by0], [bx1, by0], [bx1, 0]] : [[bx1, 0], [bx1, by1], [0, by1]];
+    const pts = P.map(q => [cx + (q[0] - cx) * sc, cy + (q[1] - cy) * sc]), o = { x: [], y: [], t: [], u: [] }; let total = 0, run = 0;
+    for (let k = 0; k < pts.length - 1; k++) total += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
+    for (let k = 0; k < pts.length - 1; k++) {
+      const len = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]), n = Math.max(1, Math.round(len / h));
+      for (let q = 0; q < n; q++) { const f = q / n, x = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, y = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f; o.x.push(x); o.y.push(y); o.u.push((run + len * f) / total); o.t.push(q === 0 && k === 0 ? 0 : tOfAngle(Math.atan2(y, x))); }
+      run += len;
+    }
+    if (!closed) { const e = pts[pts.length - 1]; o.x.push(e[0]); o.y.push(e[1]); o.u.push(1); o.t.push(Pm.t[Pm.t.length - 1]); }
+    return snap(o);
+  };
+
+  const build = h => {
+    const nx = [], ny = [], nz = [], tris = [], step = 0.87 * h;
+    const ring = (c, z, t) => { const ids = []; for (let i = 0; i < c.x.length; i++) { ids.push(nx.length); nx.push(c.x[i]); ny.push(c.y[i]); nz.push(z); } return { ids, t: t || c.t }; };
+    const point = (x, y, z) => { nx.push(x); ny.push(y); nz.push(z); return nx.length - 1; };
+    const place = (out, group, test) => {
+      let sum = 0;
+      for (const q of out) {
+        const ux = nx[q[1]] - nx[q[0]], uy = ny[q[1]] - ny[q[0]], uz = nz[q[1]] - nz[q[0]], vx = nx[q[2]] - nx[q[0]], vy = ny[q[2]] - ny[q[0]], vz = nz[q[2]] - nz[q[0]];
+        sum += test([uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], [(nx[q[0]] + nx[q[1]] + nx[q[2]]) / 3, (ny[q[0]] + ny[q[1]] + ny[q[2]]) / 3]);
+      }
+      for (const q of out) tris.push(sum < 0 ? [q[0], q[2], q[1], group] : [q[0], q[1], q[2], group]);
+    };
+    // zip two outlines together, always advancing whichever is behind
+    const strip = (A, B, group, test) => {
+      const out = [], n = A.ids.length, mB = B.ids.length, ea = closed ? n : n - 1, eb = closed ? mB : mB - 1; let i = 0, j = 0;
+      while (i < ea || j < eb) {
+        const ta = i < ea ? (i + 1 < n ? A.t[i + 1] : 1) : Infinity, tb = j < eb ? (j + 1 < mB ? B.t[j + 1] : 1) : Infinity;
+        if (ta <= tb) { out.push([A.ids[i], A.ids[(i + 1) % n], B.ids[j % mB]]); i++; } else { out.push([A.ids[i % n], B.ids[(j + 1) % mB], B.ids[j]]); j++; }
+      }
+      place(out, group, test);
+    };
+    const fan = (A, c, group, test) => { const out = [], n = A.ids.length, ea = closed ? n : n - 1; for (let i = 0; i < ea; i++) out.push([A.ids[i], A.ids[(i + 1) % n], c]); place(out, group, test); };
+    const tBore = (n, c) => -(n[0] * c[0] + n[1] * c[1]) / (Math.hypot(c[0], c[1]) || 1) + n[2], tUp = n => n[2], tDown = n => -n[2], tOut = (n, c) => n[0] * (c[0] - cx) + n[1] * (c[1] - cy);
+
+    // bore, throat to mouth
+    const S = cumS[NL], Nb = Math.max(2, Math.round(S / step)), bore = [];
+    for (let k = 0; k <= Nb; k++) { const u = k === Nb ? 1 : k === 0 ? 0 : uAt(S * k / Nb); bore.push(ring(resample(dense(u), h), (u - 1) * D)); }
+    for (let k = 0; k < Nb; k++) strip(bore[k], bore[k + 1], 1, tBore);
+    // driver: a flat piston closing the throat
+    const c0 = dense(0), Kd = Math.max(1, Math.round(rt / step)); let last = bore[0];
+    for (let k = 1; k < Kd; k++) { const f = 1 - k / Kd, r = ring(resample({ x: c0.x.map(v => v * f), y: c0.y.map(v => v * f), t: c0.t }, h), -D); strip(last, r, 2, tUp); last = r; }
+    fan(last, point(0, 0, -D), 2, tUp);
+    // flat face around the mouth
+    const K = Math.max(1, Math.round(gap / step)); last = bore[Nb];
+    for (let k = 1; k < K; k++) { const f = k / K, r = ring(resample({ x: Pm.x.map((v, i) => v + (Q.x[i] - v) * f), y: Pm.y.map((v, i) => v + (Q.y[i] - v) * f), t: Pm.t }, h), 0); strip(last, r, 1, tUp); last = r; }
+    const edge = rect(1, h), face = ring(edge, 0);
+    strip(last, face, 1, tUp);
+    // box sides and back
+    const nzs = Math.max(1, Math.round(-zb / step)); last = { ids: face.ids, t: edge.u };
+    for (let k = 1; k <= nzs; k++) { const r = ring(edge, zb * k / nzs, edge.u); strip(last, r, 1, tOut); last = r; }
+    const Kb = Math.max(1, Math.round(Math.max(bx1 - cx, by1 - cy) / step));
+    for (let k = 1; k < Kb; k++) { const e = rect(1 - k / Kb, h), r = ring(e, zb, e.u); strip(last, r, 1, tDown); last = r; }
+    fan(last, point(cx, cy, zb), 1, tDown);
+    return { nx, ny, nz, tris, h };
+  };
+
+  const area = (2 * (bx1 - bx0) * (by1 - by0) + 2 * (bx1 - bx0 + by1 - by0) * -zb + lengths(Pm)[lengths(Pm).length - 1] * D * 0.6) / (quarter ? 1 : 1);
+  let h = Math.max(HMIN, Math.sqrt(area / (0.433 * TARGET))), mesh = build(h);
+  for (let pass = 0; pass < 4 && mesh.tris.length > TARGET * 1.05; pass++) { h *= Math.sqrt(mesh.tris.length / TARGET) * 1.02; mesh = build(h); }
+  for (let pass = 0; pass < 3 && mesh.tris.length < TARGET * 0.8 && h > HMIN + 1e-9; pass++) { h = Math.max(HMIN, h * Math.sqrt(mesh.tris.length / TARGET)); mesh = build(h); }
+
+  const f3 = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4), lines = ['$MeshFormat', '2.2 0 8', '$EndMeshFormat', '$PhysicalNames', '2', '2 1 "Cabinet"', '2 2 "Driver"', '$EndPhysicalNames', '$Nodes', String(mesh.nx.length)];
+  for (let i = 0; i < mesh.nx.length; i++) lines.push((i + 1) + ' ' + f3(mesh.nx[i]) + ' ' + f3(mesh.ny[i]) + ' ' + f3(mesh.nz[i]));
+  lines.push('$EndNodes', '$Elements', String(mesh.tris.length));
+  mesh.tris.forEach((q, i) => lines.push((i + 1) + ' 2 2 ' + q[3] + ' ' + q[3] + ' ' + (q[0] + 1) + ' ' + (q[1] + 1) + ' ' + (q[2] + 1)));
+  lines.push('$EndElements', '');
+  const base = (state.name.trim() || 'Study').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Study';
+  const file = base + '_Horn_BEM_Closed' + (quarter ? '_QUARTER' : '') + '_Zfwd.msh', fmax = 343000 / (6 * mesh.h);
+  // ready-to-solve project, same layout as the bare-horn projects Boundary Lab has already solved (schema 10)
+  const projFile = base + '_HF_' + (quarter ? 'QUARTER' : 'FULL') + '.blab.json', meshName = file.replace(/\.msh$/, '');
+  const fHi = Math.max(1000, Math.min(12000, Math.floor(fmax / 500) * 500)), fLo = Math.max(state.W, state.H) > 400 ? 300 : 500;
+  const project = {
+    active_generator_document_id: null, channel_config_by_name: {}, component_channel_by_id: { 'component:throat': 'HF' }, generator_documents: [],
+    imported_meshes: [{ cleaned_file: null, enabled: true, name: meshName, scale_factor: 0.001, source_file: file, translation_mm: [0, 0, 0] }],
+    max_spl_limits_by_channel: {}, observation_planes: [],
+    physical_system: {
+      boundaries: [
+        { group: { dimension: 2, mesh_id: 'mesh:hf-bem', name: 'Cabinet', tag: null }, id: 'boundary:exterior-air:cabinet', kind: 'rigid', name: 'Cabinet', parameters: {}, region_id: 'region:exterior-air' },
+        { group: { dimension: 2, mesh_id: 'mesh:hf-bem', name: 'Driver', tag: null }, id: 'boundary:exterior-air:driver', kind: 'moving', name: 'Driver', parameters: {}, region_id: 'region:exterior-air' }],
+      components: [{ boundary_ids: ['boundary:exterior-air:driver'], id: 'component:throat', kind: 'ideal_velocity_source', name: 'Throat piston',
+        parameters: { boundary_motion_weights: { 'boundary:exterior-air:driver': 1.0 }, motion_profile: 'uniform' } }],
+      excitation_ports: [{ component_id: 'component:throat', id: 'excitation:component-throat', kind: 'normal_velocity', name: 'Throat unit normal velocity' }],
+      id: 'system:loudspeaker', interfaces: [],
+      meshes: [{ file, id: 'mesh:hf-bem', name: meshName, purpose: 'bem_surface', scale_to_m: 0.001, translation_m: [0, 0, 0] }],
+      metadata: { component_editor: { 'component:throat': { motion_axis_mode: 'manual' } } }, model_version: 1, name: 'Loudspeaker System',
+      regions: [{ density_kg_per_m3: 1.21, id: 'region:exterior-air', kind: 'unbounded_air', loss_model: {}, mesh_ids: ['mesh:hf-bem'], name: 'Exterior Air', sound_speed_m_per_s: 343.0, volume_groups: [] }]
+    },
+    project_preferences: { balloon_angle_precision_deg: 2.5, freq_count: 40, freq_max_hz: fHi, freq_min_hz: fLo, horizontal_normalization_angle: 10.0, isobar_contour_step_db: 3.0,
+      normalized_channel_correction: false, polar_angle_step_deg: 10.0, polar_observation_distance_m: 2.0, polar_smoothing: 48, spherical_sampling_enabled: false,
+      spin_horizontal_reference_angle: 0.0, spin_vertical_reference_angle: 0.0, spl_max_db: 0.0, spl_min_db: -30.0, stitch_tolerance_mm: 2.0, vertical_normalization_angle: 10.0 },
+    schema_version: 10, stitch_exterior_meshes: false, symmetry: quarter ? 'xy' : 'off'
+  };
+  const readme = [
+    (state.name.trim() || 'Study') + ': Boundary Lab mesh from the superformula horn visualizer', '',
+    'File: ' + file + ' (Gmsh 2.2 ASCII, millimetres)',
+    'Model: the horn bore in a closed box. +Z is forward, mouth at Z = 0, throat at Z = -' + D + '.',
+    'Box: ' + (mb.x1 - mb.x0 + 2 * MARGIN).toFixed(0) + ' x ' + (mb.y1 - mb.y0 + 2 * MARGIN).toFixed(0) + ' x ' + (-zb).toFixed(0) + ' mm (' + MARGIN + ' mm of flat face around the mouth, ' + BACK + ' mm behind the throat).',
+    quarter ? 'Symmetry: QUARTER model, the +X +Y quarter only.' : 'Symmetry: FULL model, because this outline does not mirror across both axes.',
+    'Groups: "Driver" = flat piston across the ' + state.throat + ' mm throat, facing forward. "Cabinet" = everything else, rigid.',
+    'Size: ' + mesh.tris.length + ' triangles, about ' + mesh.h.toFixed(1) + ' mm elements. Usable to roughly ' + (fmax / 1000).toFixed(1) + ' kHz (six elements per wavelength).', '',
+    'To run: keep both files in one folder, open ' + projFile + ' in Boundary Lab and press Solve.',
+    'The project is already set up: scale 0.001, ' + (quarter ? 'Symmetry XY' : 'Symmetry Off') + ', Driver = moving with a unit-velocity source, Cabinet = rigid, exterior air,',
+    fLo + ' Hz to ' + (fHi / 1000) + ' kHz in 40 steps, polars at 2 m every 10 degrees.', '',
+    'Shape: ' + settingsText(),
+    'Settings code (paste into Load settings in the visualizer): ' + settingsCode(),
+    'Not a print file: no wall, neck or flange. The wall is the OS-SE curve with the superformula as the guide outline at the mouth; it is not an Ath run, so check a horn you mean to build against Ath.', ''
+  ].join('\n');
+  return { file, zipName: file.replace(/\.msh$/, '.zip'), msh: lines.join('\n'), readme, projFile, project: JSON.stringify(project, null, 2), tris: mesh.tris.length, h: mesh.h, fmax, quarter };
+}
+// plain zip, no compression: the download list has no .msh, but a zip can carry one
+function zipStore(files) {
+  const T = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[i] = c; }
+  const crc = b => { let c = ~0; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.bytes || enc.encode(f.text), sum = crc(data), head = new DataView(new ArrayBuffer(30)), cd = new DataView(new ArrayBuffer(46));
+    head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(12, 33, true); head.setUint32(14, sum, true); head.setUint32(18, data.length, true); head.setUint32(22, data.length, true); head.setUint16(26, name.length, true);
+    cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true); cd.setUint16(6, 20, true); cd.setUint16(14, 33, true); cd.setUint32(16, sum, true); cd.setUint32(20, data.length, true); cd.setUint32(24, data.length, true); cd.setUint16(28, name.length, true); cd.setUint32(42, off, true);
+    parts.push(new Uint8Array(head.buffer), name, data); dir.push(new Uint8Array(cd.buffer), name); off += 30 + name.length + data.length;
+  }
+  const dirLen = dir.reduce((a, b) => a + b.length, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, dirLen, true); end.setUint32(16, off, true);
+  return new Blob(parts.concat(dir, [new Uint8Array(end.buffer)]), { type: 'application/zip' });
+}
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); say(done); }
+  catch (e) { say('Copying is blocked here. The numbers are under the plate name.'); }
+}
+$('copy-settings').addEventListener('click', async () => {
+  const code = settingsCode();
+  try { await navigator.clipboard.writeText(code); say('Settings code copied.'); }
+  catch (e) { const box = $('load-code'); box.value = code; box.focus(); box.select(); say('Copying is blocked here. The code is in the box: copy it from there.'); }
+});
+{ const box = $('load-code'), go = () => { if (loadSettings(box.value)) box.value = ''; };
+  $('load-go').addEventListener('click', go);
+  box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  box.addEventListener('paste', () => setTimeout(() => { if (box.value.trim()) go(); }, 0)); }
+$('copy-svg').addEventListener('click', () => copy(plateSVG(), 'Plate SVG copied.'));
+let downloads = null;
+// On an ordinary website (no Claude around the page) a file is saved the browser's own way.
+function browserSave(filename, data) {
+  const type = /\.svg$/i.test(filename) ? 'image/svg+xml' : /\.zip$/i.test(filename) ? 'application/zip' : /\.stl$/i.test(filename) ? 'model/stl' : 'application/octet-stream';
+  const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a');
+  a.href = url; a.download = filename; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+async function save(filename, data, done) {
+  if (!downloads) { try { browserSave(filename, data); say(done || 'Saved ' + filename + '.'); } catch (e) { say('Saving did not work in this browser.'); } return; }
+  try { await downloads.save({ filename, data }); say(done || 'Saved ' + filename + '.'); }
+  catch (e) {
+    if (e && e.code === 'declined') return;
+    say(e && e.code === 'rate_limited' ? 'A save is already waiting. Answer it, then try again.' : 'Saving did not work in this view.');
+  }
+}
+$('save-svg').addEventListener('click', () => save(slug() + '-plate.svg', plateSVG()));
+$('save-stl').addEventListener('click', () => {
+  try {
+    if (state.split !== 'off') {
+      const bed = BEDS[state.split], r = printPieces(bed);
+      if (r.pieces.length > 1) return save(slug() + '-horn-print-' + r.pieces.length + '-pieces.zip', piecesZip(r, bed), 'Saved ' + r.pieces.length + ' pieces in one zip.');
+    }
+    save(slug() + '-horn-print.stl', printSolid());
+  } catch (e) { say(e.message); }
+});
+function piecesZip(r, bed) {
+  const base = slug(), n = r.pieces.length, files = [], rows = Math.max(...r.pieces.map(q => q.row)), cols = Math.max(...r.pieces.map(q => q.col)), map = [];
+  r.pieces.sort((a, b) => a.row - b.row || a.col - b.col);
+  r.pieces.forEach((q, k) => { q.file = `${base}-piece-${k + 1}-of-${n}-row${q.row}-col${q.col}.stl`; files.push({ name: q.file, bytes: new Uint8Array(stlBytes(q.tr)) }); });
+  for (let a = 1; a <= rows; a++) map.push('  ' + Array.from({ length: cols }, (_, b) => { const q = r.pieces.find(z => z.row === a && z.col === b + 1); return q ? '[' + (r.pieces.indexOf(q) + 1) + ']' : ' . '; }).join(' '));
+  files.push({ name: 'README.txt', text: [
+    (state.name.trim() || 'Study') + ': print in ' + n + ' pieces for a ' + bed[0] + ' x ' + bed[1] + ' x ' + bed[2] + ' mm bed', '',
+    'Looking into the mouth, the pieces sit like this (row 1 is the top, column 1 the left):', ...map, '',
+    ...r.pieces.map((q, k) => `${k + 1}. ${q.file}: ${Math.ceil(q.w)} x ${Math.ceil(q.h)} x ${Math.ceil(q.tall)} mm, ${q.down ? 'mouth down' : 'neck down (it does not reach the mouth)'}`), '',
+    'Each file is already turned for the bed, with its flat end down and one corner at the origin. Millimetres.',
+    'The cuts are flat and run the length of the horn. A cut that would pass near the neck is put on the axis, so the flange halves meet on a line through the throat.',
+    'There are no pins or keys on the cut faces yet: glue them on a flat surface, mouth down, and let the flange bolts pull the back together.',
+    'Settings code: ' + settingsCode()
+  ].join('\n') });
+  return zipStore(files);
+}
+$('blab-fine').addEventListener('change', e => { state.blabFine = e.target.checked; persist(); });
+$('save-blab').addEventListener('click', () => {
+  let out;
+  try { out = blabMesh(); } catch (e) { return say('Could not build the mesh: ' + e.message); }
+  save(out.zipName, zipStore([{ name: out.file, text: out.msh }, { name: out.projFile, text: out.project }, { name: 'README.txt', text: out.readme }]),
+    `Saved ${out.quarter ? 'a quarter' : 'a full'} mesh: ${out.tris} triangles, good to about ${(out.fmax / 1000).toFixed(1)} kHz.`);
+});
+const showSaves = () => { $('save-svg').hidden = $('save-stl').hidden = $('save-blab').hidden = $('blab-fine-row').hidden = false; };
+try {
+  const p = window.claude && window.claude.use && window.claude.use('downloads');
+  if (p) p.then(d => { if (d) { downloads = d; showSaves(); } }).catch(() => {});
+  else if (!window.claude) showSaves();                       // a plain web page: the Save buttons use the browser's own download
+} catch (e) {}
+
+/* ---------- boot (a new version of the page hands the state back) ---------- */
+function start(saved) {
+  kept = (store.get('sfhorn:kept:v1') || []).filter(k => k && typeof k.name === 'string' && k.s).map(k => ({ name: k.name, s: Object.assign({ curve: 'osse' }, OSSE0, ROSSE0, JMLC0, k.s) })).filter(k => GEO.every(g => isFinite(+k.s[g]))).slice(-24);
+  state = sanitize(saved && saved.W ? saved : store.get('sfhorn:last:v1'));
+  if (!state.named) state.name = autoName();
+  readTheme(); syncControls(); drawKept(); render(); startSpin();
+  setTimeout(() => topo.classList.remove('intro'), 1800);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => draw3d());
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => state);
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
