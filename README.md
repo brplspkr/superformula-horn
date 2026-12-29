@@ -18,7 +18,7 @@ It is one HTML file. Everything is worked out in your browser; nothing is sent a
 - **Views**: a contour drawing of the mouth and a 3D view with turntable and 360 spin. Colours and gradients, light and dark.
 - **Random** buttons for shape, size, profile, or all of it.
 - **Print**: one solid STL with a standard throat flange, sized against 256 mm and 340 x 320 mm beds, and cut into pieces when it is too big for the bed.
-- **Simulation**: a boundary-element mesh (Gmsh 2.2, with a ready-to-solve Boundary Lab project) in a zip.
+- **Simulation**: a boundary-element mesh (Gmsh 2.2, with a ready-to-solve [Boundary Lab](https://github.com/JWSound/boundary-lab) project) in a zip.
 - **Settings code**: one line of text that carries a whole horn, to copy, paste and share.
 
 Print STL and the simulation mesh work for OS-SE and Tractrix. They are not built yet for R-OSSE and JMLC.
@@ -26,6 +26,11 @@ Print STL and the simulation mesh work for OS-SE and Tractrix. They are not buil
 ## Running it
 
 Open the live page, or download `index.html` and open it in a browser. It loads its fonts from Google Fonts and one small library ([earcut](https://github.com/mapbox/earcut), ISC licence) from jsDelivr, so it needs a connection the first time.
+
+## Credits
+
+- **[Boundary Lab](https://github.com/JWSound/boundary-lab)** by John of JW Sound is the open-source loudspeaker simulation software the mesh export is made for. The zip this page saves opens straight in it: a mesh plus a project file in Boundary Lab's own format. Boundary Lab does the solving; follow its [development thread on DIYAudio](https://www.diyaudio.com/community/threads/boundary-lab.440847/).
+- This page only writes files Boundary Lab can read. It contains none of Boundary Lab's code and is not part of, or endorsed by, that project.
 
 ## Notes on the maths
 
