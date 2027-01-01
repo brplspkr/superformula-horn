@@ -16,9 +16,9 @@ It is one HTML file. Everything is worked out in your browser; nothing is sent a
   - JMLC (Le Cléac'h), free-standing with a rolled-back lip
 - **Mouth face / rim shape**: none, rectangle, square, circle or oval, with a blend from the superformula into that shape.
 - **Views**: a contour drawing of the mouth and a 3D view with turntable and 360 spin. Colours and gradients, light and dark.
-- **Random** buttons for shape, size, profile, or all of it.
+- **Random** buttons for shape, size, profile, color, or all of the geometry.
 - **Print**: one solid STL with a standard throat flange, sized against 256 mm and 340 x 320 mm beds, and cut into pieces when it is too big for the bed.
-- **Simulation**: a boundary-element mesh (Gmsh 2.2, with a ready-to-solve [Boundary Lab](https://github.com/JWSound/boundary-lab) project) in a zip.
+- **Simulation**: a boundary-element mesh (Gmsh 2.2, with a ready-to-solve [Boundary Lab](https://github.com/JWSound/boundary-lab) project) in a zip. Shapes that mirror both ways are saved as a quarter model, and shapes that mirror one way (odd lobe counts) as a half model, so they solve faster.
 - **Settings code**: one line of text that carries a whole horn, to copy, paste and share.
 
 Print STL and the simulation mesh work for OS-SE and Tractrix. They are not built yet for R-OSSE and JMLC.

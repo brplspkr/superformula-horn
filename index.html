@@ -65,8 +65,8 @@ button,input{font:inherit;color:inherit}
 :root.viewing .view-bar{display:block}
 .roll-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2)}
 .roll-head .fig-line{text-transform:none;letter-spacing:.04em;text-align:right;font-variant-numeric:tabular-nums}
-.roll-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.roll-row .chip{padding:12px 4px;font-size:13px;text-align:center;color:var(--ink)}
+.roll-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.roll-row .chip{padding:12px 2px;font-size:13px;text-align:center;color:var(--ink)}
 .bar-row{display:grid;grid-template-columns:1fr 1.35fr;gap:6px;margin-top:10px}
 .bar-row .chip{padding:14px 4px;font-size:14px;letter-spacing:.02em;text-align:center}
 @media (max-width:879px){
@@ -148,7 +148,7 @@ button,input{font:inherit;color:inherit}
   </div>
   <div class="view-bar" id="view-bar">
     <div class="roll-head"><span>Random</span><span class="fig-line"></span></div>
-    <div class="roll-row"><button class="chip" type="button" data-roll="shape">Shape</button><button class="chip" type="button" data-roll="size">Size</button><button class="chip" type="button" data-roll="profile">Profile</button><button class="chip" type="button" data-roll="all">All</button></div>
+    <div class="roll-row"><button class="chip" type="button" data-roll="shape">Shape</button><button class="chip" type="button" data-roll="size">Size</button><button class="chip" type="button" data-roll="profile">Profile</button><button class="chip" type="button" data-roll="color">Color</button><button class="chip" type="button" data-roll="all">All</button></div>
     <div class="bar-row"><button class="chip" type="button" id="view-exit">Reduce view</button><button class="chip go" type="button" id="view-down">All settings &darr;</button></div>
   </div>
 </main>
@@ -166,6 +166,8 @@ button,input{font:inherit;color:inherit}
 .go-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
 .go-row .chip{padding:9px 4px;text-align:center}
 .go-row.four{grid-template-columns:repeat(4,1fr);margin-top:4px}
+.go-row.five{grid-template-columns:repeat(5,1fr);margin-top:4px}
+.go-row.five .chip{padding:9px 2px}
 .go-row.one{grid-template-columns:1fr}
 .chip.go{background:var(--ink);color:var(--desk);border-color:var(--ink)}
 .chip.go:hover{background:var(--brass);border-color:var(--brass)}
@@ -239,11 +241,12 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:1px}
   <section>
     <h2>Shapes</h2>
     <div class="row-label"><span>Random</span><i>R rolls the shape</i></div>
-    <div class="go-row four">
+    <div class="go-row five">
       <button class="chip go" type="button" id="random" title="Shortcut: R">Shape</button>
       <button class="chip go" type="button" id="random-size">Size</button>
       <button class="chip go" type="button" id="random-profile">Profile</button>
-      <button class="chip go" type="button" id="random-all">All</button>
+      <button class="chip go" type="button" id="random-color" title="A new random gradient. Does not change the shape">Color</button>
+      <button class="chip go" type="button" id="random-all" title="Shape, size and profile. Leaves the color alone">All</button>
     </div>
     <div class="go-row one"><button class="chip" type="button" id="keep">Keep this one</button></div>
     <div class="chips" id="presets">
@@ -341,6 +344,7 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:1px}
       <button class="chip pal" type="button" data-pal="tide" aria-pressed="false"><i></i>Tide</button>
       <button class="chip pal" type="button" data-pal="topo" aria-pressed="false"><i></i>Topo</button>
       <button class="chip pal" type="button" data-pal="brass" aria-pressed="false"><i></i>Brass</button>
+      <button class="chip" type="button" id="random-color-2">Random</button>
     </div>
     <div id="grad-tools" hidden>
       <div class="stops" id="stops">
@@ -359,7 +363,7 @@ input[type=color]::-moz-color-swatch{border:0;border-radius:1px}
       </div>
       <label class="link" for="flip"><input type="checkbox" id="flip">Flip direction</label>
     </div>
-    <p class="note">Pick a palette, then change any stop to make your own. Up to six stops.</p>
+    <p class="note">Pick a palette or roll a random one, then change any stop to make your own. Up to six stops.</p>
   </section>
 
   <section>
@@ -1234,7 +1238,26 @@ document.querySelectorAll('input[name=bed]').forEach(el => el.addEventListener('
   if (fitToBed()) say('Scaled down to fit the ' + state.bed + ' bed.');
   changed();
 }));
+// A random gradient, throat to mouth: three to five stops that walk round the color wheel from a random start,
+// by a small step (neighbouring colors) or a big one (toward the opposite color), getting lighter or darker as they go.
+function hslHex(h, s, l) {
+  h = ((h % 360) + 360) % 360; const a = s * Math.min(l, 1 - l);
+  const f = n => { const k = (n + h / 30) % 12, v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(255 * v).toString(16).padStart(2, '0'); };
+  return '#' + f(0) + f(8) + f(4);
+}
+function randomColor() {
+  const rnd = (a, b) => a + Math.random() * (b - a), n = 3 + Math.floor(Math.random() * 3), h0 = rnd(0, 360);
+  const sweep = (Math.random() < 0.5 ? 1 : -1) * (Math.random() < 0.65 ? rnd(30, 110) : rnd(140, 220));
+  const dark = rnd(0.16, 0.3), light = rnd(0.68, 0.86), up = Math.random() < 0.8, sat = rnd(0.5, 0.9), stops = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), l = up ? dark + (light - dark) * t : light - (light - dark) * t;
+    stops.push(hslHex(h0 + sweep * t + rnd(-8, 8), Math.max(0.3, Math.min(0.95, sat + rnd(-0.12, 0.12) - 0.25 * Math.max(0, l - 0.7))), l));
+  }
+  if (stops.join() === state.stops.join().toLowerCase()) return randomColor();
+  state.colorMode = 'grad'; state.stops = stops;
+}
 const ROLL = {
+  color: () => randomColor(),
   shape: () => randomShape(),
   size: () => randomSize(),
   profile: () => randomProfile(),
@@ -1245,6 +1268,8 @@ $('random').addEventListener('click', () => roll('shape'));
 $('random-size').addEventListener('click', () => roll('size'));
 $('random-profile').addEventListener('click', () => roll('profile'));
 $('random-all').addEventListener('click', () => roll('all'));
+$('random-color').addEventListener('click', () => roll('color'));
+$('random-color-2').addEventListener('click', () => roll('color'));
 document.querySelectorAll('[data-roll]').forEach(b => b.addEventListener('click', () => roll(b.dataset.roll)));
 addEventListener('keydown', e => {
   if (e.key.toLowerCase() !== 'r' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1801,16 +1826,20 @@ function blabMesh() {
   if (FREE[state.curve]) throw new Error('the ' + CURVE_NAME[state.curve] + ' mesh is not built yet. It needs a freestanding model with a wall and a back, not the box used for the baffled horns.');
   const D = state.D, rt = state.throat / 2, MARGIN = 30, BACK = 60, TARGET = state.blabFine ? 16000 : 6000, HMIN = 3;
   const m = state.m, npd = m > 0 ? 4 * m * Math.max(1, Math.round(180 / m)) : 720, M = mouthShape(npd);
-  // a quarter model is only right when the outline mirrors across both axes
-  let quarter = true;
-  for (let i = 0; i <= npd / 2 && quarter; i++) {
+  // A quarter model is right when the outline mirrors across both axes; a half model when it mirrors top to bottom only
+  // (every superformula outline does, so odd lobe counts come out as halves); otherwise the whole horn.
+  let symX = true, symY = true;
+  for (let i = 0; i <= npd / 2 && (symX || symY); i++) {
     const a = (npd - i) % npd, b = (npd / 2 - i + npd) % npd;
-    if (Math.abs(M.x[i] - M.x[a]) > 1e-6 || Math.abs(M.y[i] + M.y[a]) > 1e-6 || Math.abs(M.x[i] + M.x[b]) > 1e-6 || Math.abs(M.y[i] - M.y[b]) > 1e-6) quarter = false;
+    if (Math.abs(M.x[i] - M.x[a]) > 1e-6 || Math.abs(M.y[i] + M.y[a]) > 1e-6) symX = false;
+    if (Math.abs(M.x[i] + M.x[b]) > 1e-6 || Math.abs(M.y[i] - M.y[b]) > 1e-6) symY = false;
   }
-  const closed = !quarter, nd = quarter ? npd / 4 : npd, X = new Float64Array(npd), Y = new Float64Array(npd);
-  const mb = mouthAsBuilt(M), bx0 = quarter ? 0 : mb.x0 - MARGIN, bx1 = mb.x1 + MARGIN, by0 = quarter ? 0 : mb.y0 - MARGIN, by1 = mb.y1 + MARGIN, zb = -(D + BACK);
-  const cx = quarter ? 0 : (bx0 + bx1) / 2, cy = quarter ? 0 : (by0 + by1) / 2;
-  const snap = c => { if (!closed) { c.y[0] = 0; c.x[c.x.length - 1] = 0; } return c; };
+  const quarter = symX && symY, half = symX && !symY;
+  const closed = !quarter && !half, nd = quarter ? npd / 4 : half ? npd / 2 : npd, X = new Float64Array(npd), Y = new Float64Array(npd);
+  const mb = mouthAsBuilt(M), bx0 = quarter ? 0 : mb.x0 - MARGIN, bx1 = mb.x1 + MARGIN, by0 = closed ? mb.y0 - MARGIN : 0, by1 = mb.y1 + MARGIN, zb = -(D + BACK);
+  const cx = quarter ? 0 : (bx0 + bx1) / 2, cy = closed ? (by0 + by1) / 2 : 0;
+  // the open ends of a part model lie on the mirror planes: y = 0 at the start, and x = 0 (quarter) or y = 0 (half) at the end
+  const snap = c => { if (!closed) { c.y[0] = 0; if (quarter) c.x[c.x.length - 1] = 0; else c.y[c.y.length - 1] = 0; } return c; };
   const dense = u => {
     section(M, u, X, Y, 0);
     const n = closed ? nd : nd + 1, c = { x: new Float64Array(n), y: new Float64Array(n), t: new Float64Array(n) };
@@ -1843,7 +1872,7 @@ function blabMesh() {
   }
   // box outline scaled about its centre: exact corners, t for the face, u (share of the perimeter) for sides and back
   const rect = (sc, h) => {
-    const P = closed ? [[bx1, 0], [bx1, by1], [bx0, by1], [bx0, by0], [bx1, by0], [bx1, 0]] : [[bx1, 0], [bx1, by1], [0, by1]];
+    const P = closed ? [[bx1, 0], [bx1, by1], [bx0, by1], [bx0, by0], [bx1, by0], [bx1, 0]] : half ? [[bx1, 0], [bx1, by1], [bx0, by1], [bx0, 0]] : [[bx1, 0], [bx1, by1], [0, by1]];
     const pts = P.map(q => [cx + (q[0] - cx) * sc, cy + (q[1] - cy) * sc]), o = { x: [], y: [], t: [], u: [] }; let total = 0, run = 0;
     for (let k = 0; k < pts.length - 1; k++) total += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]);
     for (let k = 0; k < pts.length - 1; k++) {
@@ -1907,14 +1936,16 @@ function blabMesh() {
   for (let pass = 0; pass < 3 && mesh.tris.length < TARGET * 0.8 && h > HMIN + 1e-9; pass++) { h = Math.max(HMIN, h * Math.sqrt(mesh.tris.length / TARGET)); mesh = build(h); }
 
   const f3 = v => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4), lines = ['$MeshFormat', '2.2 0 8', '$EndMeshFormat', '$PhysicalNames', '2', '2 1 "Cabinet"', '2 2 "Driver"', '$EndPhysicalNames', '$Nodes', String(mesh.nx.length)];
-  for (let i = 0; i < mesh.nx.length; i++) lines.push((i + 1) + ' ' + f3(mesh.nx[i]) + ' ' + f3(mesh.ny[i]) + ' ' + f3(mesh.nz[i]));
+  // Boundary Lab's one-plane symmetry mirrors across X = 0 and wants the model on the +X side, so a half model is turned a quarter turn:
+  // what was up (+Y) becomes +X, and the horn's own mirror line ends up vertical.
+  for (let i = 0; i < mesh.nx.length; i++) lines.push((i + 1) + ' ' + (half ? f3(mesh.ny[i]) + ' ' + f3(-mesh.nx[i]) : f3(mesh.nx[i]) + ' ' + f3(mesh.ny[i])) + ' ' + f3(mesh.nz[i]));
   lines.push('$EndNodes', '$Elements', String(mesh.tris.length));
   mesh.tris.forEach((q, i) => lines.push((i + 1) + ' 2 2 ' + q[3] + ' ' + q[3] + ' ' + (q[0] + 1) + ' ' + (q[1] + 1) + ' ' + (q[2] + 1)));
   lines.push('$EndElements', '');
   const base = (state.name.trim() || 'Study').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Study';
-  const file = base + '_Horn_BEM_Closed' + (quarter ? '_QUARTER' : '') + '_Zfwd.msh', fmax = 343000 / (6 * mesh.h);
+  const file = base + '_Horn_BEM_Closed' + (quarter ? '_QUARTER' : half ? '_HALF' : '') + '_Zfwd.msh', fmax = 343000 / (6 * mesh.h);
   // ready-to-solve project, same layout as the bare-horn projects Boundary Lab has already solved (schema 10)
-  const projFile = base + '_HF_' + (quarter ? 'QUARTER' : 'FULL') + '.blab.json', meshName = file.replace(/\.msh$/, '');
+  const projFile = base + '_HF_' + (quarter ? 'QUARTER' : half ? 'HALF' : 'FULL') + '.blab.json', meshName = file.replace(/\.msh$/, '');
   const fHi = Math.max(1000, Math.min(12000, Math.floor(fmax / 500) * 500)), fLo = Math.max(state.W, state.H) > 400 ? 300 : 500;
   const project = {
     active_generator_document_id: null, channel_config_by_name: {}, component_channel_by_id: { 'component:throat': 'HF' }, generator_documents: [],
@@ -1935,24 +1966,24 @@ function blabMesh() {
     project_preferences: { balloon_angle_precision_deg: 2.5, freq_count: 40, freq_max_hz: fHi, freq_min_hz: fLo, horizontal_normalization_angle: 10.0, isobar_contour_step_db: 3.0,
       normalized_channel_correction: false, polar_angle_step_deg: 10.0, polar_observation_distance_m: 2.0, polar_smoothing: 48, spherical_sampling_enabled: false,
       spin_horizontal_reference_angle: 0.0, spin_vertical_reference_angle: 0.0, spl_max_db: 0.0, spl_min_db: -30.0, stitch_tolerance_mm: 2.0, vertical_normalization_angle: 10.0 },
-    schema_version: 10, stitch_exterior_meshes: false, symmetry: quarter ? 'xy' : 'off'
+    schema_version: 10, stitch_exterior_meshes: false, symmetry: quarter ? 'xy' : half ? 'x' : 'off'
   };
   const readme = [
     (state.name.trim() || 'Study') + ': Boundary Lab mesh from the superformula horn visualizer', '',
     'File: ' + file + ' (Gmsh 2.2 ASCII, millimetres)',
     'Model: the horn bore in a closed box. +Z is forward, mouth at Z = 0, throat at Z = -' + D + '.',
     'Box: ' + (mb.x1 - mb.x0 + 2 * MARGIN).toFixed(0) + ' x ' + (mb.y1 - mb.y0 + 2 * MARGIN).toFixed(0) + ' x ' + (-zb).toFixed(0) + ' mm (' + MARGIN + ' mm of flat face around the mouth, ' + BACK + ' mm behind the throat).',
-    quarter ? 'Symmetry: QUARTER model, the +X +Y quarter only.' : 'Symmetry: FULL model, because this outline does not mirror across both axes.',
+    quarter ? 'Symmetry: QUARTER model, the +X +Y quarter only.' : half ? 'Symmetry: HALF model, the +X half only. This outline mirrors one way, so the horn is turned a quarter turn from the page\'s view (its mirror line is vertical here) and the horizontal and vertical polars are swapped against the page.' : 'Symmetry: FULL model, because this outline does not mirror across either axis.',
     'Groups: "Driver" = flat piston across the ' + state.throat + ' mm throat, facing forward. "Cabinet" = everything else, rigid.',
     'Size: ' + mesh.tris.length + ' triangles, about ' + mesh.h.toFixed(1) + ' mm elements. Usable to roughly ' + (fmax / 1000).toFixed(1) + ' kHz (six elements per wavelength).', '',
     'To run: keep both files in one folder, open ' + projFile + ' in Boundary Lab and press Solve.',
-    'The project is already set up: scale 0.001, ' + (quarter ? 'Symmetry XY' : 'Symmetry Off') + ', Driver = moving with a unit-velocity source, Cabinet = rigid, exterior air,',
+    'The project is already set up: scale 0.001, ' + (quarter ? 'Symmetry XY' : half ? 'Symmetry X' : 'Symmetry Off') + ', Driver = moving with a unit-velocity source, Cabinet = rigid, exterior air,',
     fLo + ' Hz to ' + (fHi / 1000) + ' kHz in 40 steps, polars at 2 m every 10 degrees.', '',
     'Shape: ' + settingsText(),
     'Settings code (paste into Load settings in the visualizer): ' + settingsCode(),
     'Not a print file: no wall, neck or flange. The wall is the OS-SE curve with the superformula as the guide outline at the mouth; it is not an Ath run, so check a horn you mean to build against Ath.', ''
   ].join('\n');
-  return { file, zipName: file.replace(/\.msh$/, '.zip'), msh: lines.join('\n'), readme, projFile, project: JSON.stringify(project, null, 2), tris: mesh.tris.length, h: mesh.h, fmax, quarter };
+  return { file, zipName: file.replace(/\.msh$/, '.zip'), msh: lines.join('\n'), readme, projFile, project: JSON.stringify(project, null, 2), tris: mesh.tris.length, h: mesh.h, fmax, quarter, half };
 }
 // plain zip, no compression: the download list has no .msh, but a zip can carry one
 function zipStore(files) {
@@ -2029,7 +2060,7 @@ $('save-blab').addEventListener('click', () => {
   let out;
   try { out = blabMesh(); } catch (e) { return say('Could not build the mesh: ' + e.message); }
   save(out.zipName, zipStore([{ name: out.file, text: out.msh }, { name: out.projFile, text: out.project }, { name: 'README.txt', text: out.readme }]),
-    `Saved ${out.quarter ? 'a quarter' : 'a full'} mesh: ${out.tris} triangles, good to about ${(out.fmax / 1000).toFixed(1)} kHz.`);
+    `Saved ${out.quarter ? 'a quarter' : out.half ? 'a half' : 'a full'} mesh: ${out.tris} triangles, good to about ${(out.fmax / 1000).toFixed(1)} kHz.`);
 });
 const showSaves = () => { $('save-svg').hidden = $('save-stl').hidden = $('save-blab').hidden = $('blab-fine-row').hidden = false; };
 try {
